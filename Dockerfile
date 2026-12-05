@@ -18,7 +18,7 @@ RUN npm run build
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 2 — PHP: production image
 # ─────────────────────────────────────────────────────────────────────────────
-FROM php:8.4-fpm@sha256:cc7cdfe4da7d46f6e69ac653e3d3396590bf51d6d6731854d01449d0b32b704c
+FROM php:8.6-fpm@sha256:df9ead21fc3a43c80587a5461db3b859b0f6e3effe5da33a22fc762d5d8a4364
 
 # Install ONLY the runtime libraries needed — no shells or dev tools
 # removed: git curl (unnecessary attack surface in production runtime)
