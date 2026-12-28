@@ -2,7 +2,7 @@
 
 import { MascotMark } from '@/components/portfolio/mascot';
 import { CustomCursor } from '@/components/portfolio/signal';
-import { TownFooter } from '@/components/town/town-footer';
+import { SimpleFooter, TownFooter } from '@/components/town/town-footer';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { initializeTheme } from '@/hooks/use-appearance';
 import { toolItems } from '@/lib/tool-items';
 import { cn } from '@/lib/utils';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { motion, useMotionValueEvent, useScroll } from 'framer-motion';
 import { ChevronDown, Menu, Search, Wrench, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -85,6 +85,7 @@ const ListItem = ({
 };
 
 export default function GuestLayout({ children }: GuestLayoutProps) {
+    const { url } = usePage();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
     const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
     const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -374,7 +375,7 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                 </div>
             )}
 
-            <TownFooter />
+            {/^\/tools(?=[/?]|$)/.test(url) ? <SimpleFooter /> : <TownFooter />}
             <CustomCursor />
             <Toaster />
         </div>
