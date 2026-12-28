@@ -32,7 +32,7 @@ CMD ["node", "bootstrap/ssr/ssr.js"]
 # ─────────────────────────────────────────────────────────────────────────────
 # Stage 3 — PHP: production image (default target, keep this stage last)
 # ─────────────────────────────────────────────────────────────────────────────
-FROM php:8.4-fpm@sha256:cc7cdfe4da7d46f6e69ac653e3d3396590bf51d6d6731854d01449d0b32b704c
+FROM php:8.6-fpm@sha256:cc26e15a96c62e9851b836c8f4ebf275092f6c0ae7205b0b768dbb281396b7e7
 
 # Install ONLY the runtime libraries needed — no shells or dev tools
 # removed: git curl (unnecessary attack surface in production runtime)
