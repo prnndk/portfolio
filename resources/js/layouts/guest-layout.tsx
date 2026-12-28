@@ -1,7 +1,8 @@
 'use client';
 
 import { MascotMark } from '@/components/portfolio/mascot';
-import { Container, CustomCursor } from '@/components/portfolio/signal';
+import { CustomCursor } from '@/components/portfolio/signal';
+import { TownFooter } from '@/components/town/town-footer';
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,7 @@ import { toolItems } from '@/lib/tool-items';
 import { cn } from '@/lib/utils';
 import { Link, router } from '@inertiajs/react';
 import { motion, useMotionValueEvent, useScroll } from 'framer-motion';
-import { ChevronDown, Github, Instagram, Linkedin, Mail, Menu, Search, Wrench, X } from 'lucide-react';
+import { ChevronDown, Menu, Search, Wrench, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 interface GuestLayoutProps {
@@ -157,13 +158,6 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
 
     // Helper to determine if link is internal (not a hash link)
     const isInternalLink = (href: string) => href.startsWith('/') && !href.includes('#');
-
-    const socials = [
-        { label: 'GitHub', href: 'https://github.com/prnndk', icon: Github },
-        { label: 'LinkedIn', href: 'https://linkedin.com/in/aryagading', icon: Linkedin },
-        { label: 'Instagram', href: 'https://instagram.com/gadingprinandika', icon: Instagram },
-        { label: 'Email', href: 'mailto:me@aryagading.com', icon: Mail },
-    ];
 
     return (
         <div className="min-h-screen bg-background">
@@ -380,48 +374,7 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                 </div>
             )}
 
-            <footer className="border-t border-border py-12">
-                <Container className="flex flex-col gap-10">
-                    <div className="flex flex-wrap items-start justify-between gap-8">
-                        <Link href="/" className="flex items-center gap-3 font-heading text-2xl font-extrabold tracking-[-0.04em]">
-                            <MascotMark className="size-11" />
-                            <span>
-                                gading<span className="text-primary">.</span>
-                            </span>
-                        </Link>
-                        <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 gap-y-1 text-sm sm:grid-cols-3">
-                            {[...navItems.slice(1), { label: 'Tools', href: '/tools' }, { label: 'Site directory', href: '/site-map' }].map(
-                                (item) => (
-                                    <Link
-                                        key={item.href}
-                                        href={item.href}
-                                        className="py-1.5 text-muted-foreground transition-colors hover:text-primary"
-                                    >
-                                        {item.label}
-                                    </Link>
-                                ),
-                            )}
-                        </nav>
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-                        <p className="font-mono text-xs text-muted-foreground">© {new Date().getFullYear()} Arya Gading Prinandika</p>
-                        <div className="flex gap-1">
-                            {socials.map(({ label, href, icon: Icon }) => (
-                                <a
-                                    key={label}
-                                    href={href}
-                                    target={href.startsWith('http') ? '_blank' : undefined}
-                                    rel="noopener noreferrer"
-                                    aria-label={label}
-                                    className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
-                                >
-                                    <Icon className="h-4 w-4" />
-                                </a>
-                            ))}
-                        </div>
-                    </div>
-                </Container>
-            </footer>
+            <TownFooter />
             <CustomCursor />
             <Toaster />
         </div>
