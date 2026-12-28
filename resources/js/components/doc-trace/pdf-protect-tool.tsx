@@ -1,4 +1,6 @@
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
+import { type Squeeze, buildToFit } from '@/lib/doc-trace/fit';
 import { type PdfjsDoc, openPdf } from '@/lib/doc-trace/pdf-render';
 import { type BuildOptions, buildProtectedPdf } from '@/lib/doc-trace/pdf-watermark';
 import { loadImage, qrPng } from '@/lib/doc-trace/qr';
@@ -6,11 +8,13 @@ import { DEFAULT_SETTINGS, type ProtectSettings, type TextContext, parseRange } 
 import { ApiError, createTrace, finalizeTrace } from '@/lib/doc-trace/trace-api';
 import { extractFromFile } from '@/lib/doc-trace/verify';
 import { downloadBlob, formatFileSize } from '@/lib/pdf-utils';
+import { type Stage, useHandoff } from '@/lib/tool-handoff';
 import { ChevronLeft, ChevronRight, FileText, Loader2, ShieldCheck, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
-import { Panel } from './fields';
+import { Field, Panel, Segmented } from './fields';
+import { MaxSize, toBytes } from './max-size';
 import { PagePreview } from './page-preview';
 import { type SignatureBlob, SignaturePanel } from './signature-panel';
 import { EMPTY_TRACE, TraceForm, type TraceFormValues, traceProblem } from './trace-form';
@@ -38,7 +42,15 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
     const [customFont, setCustomFont] = useState<{ bytes: Uint8Array; name: string } | null>(null);
     const [qr, setQr] = useState<ImageBitmap | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
-    const [done, setDone] = useState<{ bytes: Uint8Array; name: string; receipt: TraceReceipt | null } | null>(null);
+    const [squeeze, setSqueeze] = useState<Squeeze>('off');
+    const [maxKb, setMaxKb] = useState('');
+    const [done, setDone] = useState<{
+        file: File;
+        receipt: TraceReceipt | null;
+        stages: Stage[];
+        limit: number | null;
+        fits: boolean;
+    } | null>(null);
 
     const pages = doc?.numPages ?? 0;
 
@@ -64,6 +76,7 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
         }
     }, []);
     const { getRootProps, getInputProps, isDragActive } = useDropzone({ onDrop, accept: { 'application/pdf': ['.pdf'] }, multiple: false });
+    const trail = useHandoff(onDrop);
 
     const visible = !trace.enabled || settings.mode !== 'hidden';
     useEffect(() => {
@@ -127,9 +140,9 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
                   })
                 : null;
 
-            const opts: BuildOptions = {
-                file,
-                settings,
+            const opts: Omit<BuildOptions, 'file'> = {
+                // the flatten switch is only shown for registered files
+                settings: { ...settings, flatten: settings.flatten && trace.enabled },
                 customFont: customFont?.bytes,
                 trace: created
                     ? {
@@ -150,8 +163,17 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
                     pages: s.range.trim().toLowerCase() === 'all' ? 'all' : [...parseRange(s.range, pages)],
                 })),
                 onProgress: (n, total) => setBusy(`Building page ${n} of ${total}…`),
+                onWeakMark: () => toast.warning('The hidden mark may not survive repeated compression of this file. Mode "Both" adds a visible one.'),
             };
-            const bytes = await buildProtectedPdf(opts);
+            const limit = toBytes(maxKb);
+            const fitted = await buildToFit(file, squeeze, limit, (source) => buildProtectedPdf({ ...opts, file: source }), setBusy);
+            const bytes = fitted.bytes;
+            const base: Stage[] = trail.length ? trail : [{ label: 'Original', size: file.size }];
+            const stages = [
+                ...base,
+                ...(fitted.compressed ? [{ label: 'Compressed', size: fitted.compressed }] : []),
+                { label: mode === 'sign' ? 'Signed' : 'Watermarked', size: bytes.byteLength },
+            ];
             const name = file.name.replace(/\.pdf$/i, '') + (created ? '_traced.pdf' : mode === 'sign' ? '_signed.pdf' : '_watermarked.pdf');
 
             let receipt: TraceReceipt | null = null;
@@ -163,8 +185,12 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
             }
 
             downloadBlob(bytes, name);
-            setDone({ bytes, name, receipt });
-            toast.success(created ? 'Registered and downloaded.' : 'Downloaded.');
+            setDone({ file: new File([bytes as BlobPart], name, { type: 'application/pdf' }), receipt, stages, limit, fits: fitted.fits });
+            if (fitted.fits) toast.success(created ? 'Registered and downloaded.' : 'Downloaded.');
+            else
+                toast.warning(
+                    `Downloaded, but still ${formatFileSize(bytes.byteLength)}: over your ${formatFileSize(limit!)} limit even at the strongest compression.`,
+                );
         } catch (e) {
             toast.error(e instanceof ApiError ? e.message : (e as Error).message || 'Something went wrong.');
             console.error(e);
@@ -267,14 +293,58 @@ export function PdfProtectTool({ mode }: { mode: 'watermark' | 'sign' }) {
                 {controls}
                 {mode === 'watermark' && <SignaturePanel signatures={signatures} onChange={setSignatures} pageCount={pages} currentPage={page} />}
 
-                {settings.flatten && (
+                <Panel title="Output size">
+                    <Field
+                        label="Compress before adding"
+                        hint="Compressing turns pages into pictures, so text can no longer be selected. It runs before the watermark, so page codes and metadata stay intact."
+                    >
+                        <Segmented
+                            value={squeeze}
+                            onChange={setSqueeze}
+                            options={[
+                                { value: 'off', label: 'Off' },
+                                { value: 'low', label: 'Low' },
+                                { value: 'medium', label: 'Medium' },
+                                { value: 'high', label: 'High' },
+                            ]}
+                        />
+                    </Field>
+                    <MaxSize
+                        value={maxKb}
+                        onChange={setMaxKb}
+                        hint="If the finished file is bigger, it is rebuilt from a harder-compressed copy until it fits."
+                    />
+                </Panel>
+
+                {settings.flatten && trace.enabled && (
                     <Panel title="Flattened output">
                         <p className="text-sm text-muted-foreground">Each page becomes a picture. Large documents take longer and the file grows.</p>
                     </Panel>
                 )}
 
                 {done ? (
-                    <TraceResult receipt={done.receipt} onDownload={() => downloadBlob(done.bytes, done.name)} onReset={reset} />
+                    <>
+                        <TraceResult
+                            receipt={done.receipt}
+                            files={[done.file]}
+                            onDownload={() => downloadBlob(done.file, done.file.name)}
+                            onReset={reset}
+                        />
+                        {done.limit && !done.fits && (
+                            <p className="text-sm text-amber-600 dark:text-amber-400">
+                                Still over the {formatFileSize(done.limit)} limit. Turn off flatten, shrink the watermark or pick a shorter footer.
+                            </p>
+                        )}
+                        <SendTo
+                            kind="pdf"
+                            sealed={!!done.receipt}
+                            current={mode === 'sign' ? '/tools/pdf-sign' : '/tools/watermark'}
+                            trail={done.stages.slice(0, -1)}
+                            inputSize={file.size}
+                            output={done.stages[done.stages.length - 1]}
+                            getFiles={() => [done.file]}
+                        />
+                    </>
                 ) : (
                     <Button
                         type="button"

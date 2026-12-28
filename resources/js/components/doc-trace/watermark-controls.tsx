@@ -70,15 +70,15 @@ export function WatermarkControls({ settings, onChange, traced, pictures, onCust
                     <p className="text-xs text-muted-foreground">
                         {settings.mode === 'visible' && 'Watermark, footer and QR you can see. No hidden layers.'}
                         {settings.mode === 'hidden' &&
-                            'Nothing is drawn on the pages. The trace lives in hidden text, file metadata and the hash registry.'}
+                            'No text is drawn. The trace lives in a faint pattern over the whole page that survives resizing and repeated compression, plus metadata and the hash registry.'}
                         {settings.mode === 'both' && 'Visible watermark plus every hidden layer. Hardest to strip.'}
                     </p>
                     {!pictures && (
                         <Check checked={settings.flatten} onChange={(flatten) => onChange({ ...settings, flatten })}>
                             <span className="font-medium">Flatten pages into pictures</span>
                             <span className="block text-xs text-muted-foreground">
-                                The watermark can no longer be deleted in a PDF editor and the hidden pixel watermark is added. Text stops being
-                                selectable and the file gets larger.
+                                Recommended when it must not be removable: without this, a PDF editor can delete the watermark and the hidden pattern.
+                                Text stops being selectable and the file gets larger.
                             </span>
                         </Check>
                     )}

@@ -1,10 +1,13 @@
 'use client';
 
+import { PreviewDialog } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import GuestLayout from '@/layouts/guest-layout';
 import { downloadAsZip, downloadBlob, formatFileSize, getPdfPages, pdfToImages } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import type { ImageFormat, PdfPage } from '@/types/pdf-tools';
 import { Link } from '@inertiajs/react';
@@ -31,6 +34,7 @@ export default function PdfToImages() {
     const [convertedImages, setConvertedImages] = useState<ConvertedImage[]>([]);
 
     // Preview state
+    const [viewed, setViewed] = useState<{ file: File; page?: number } | null>(null);
     const [previewPages, setPreviewPages] = useState<PdfPage[]>([]);
     const [isLoadingPreview, setIsLoadingPreview] = useState(false);
 
@@ -60,6 +64,7 @@ export default function PdfToImages() {
         accept: { 'application/pdf': ['.pdf'] },
         multiple: false,
     });
+    const trail = useHandoff(onDrop);
 
     const handleConvert = async () => {
         if (!file) return;
@@ -358,7 +363,12 @@ export default function PdfToImages() {
                                                     transition={{ delay: page.pageNumber * 0.03 }}
                                                     className="overflow-hidden rounded-lg border border-border bg-muted"
                                                 >
-                                                    <div className="relative aspect-[3/4] overflow-hidden">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setViewed(file && { file, page: page.pageNumber })}
+                                                        aria-label={`Enlarge ${'page ' + page.pageNumber}`}
+                                                        className="relative block aspect-[3/4] w-full cursor-zoom-in overflow-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
+                                                    >
                                                         {page.thumbnail ? (
                                                             <img
                                                                 src={page.thumbnail}
@@ -373,7 +383,7 @@ export default function PdfToImages() {
                                                         <div className="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white">
                                                             {page.pageNumber}
                                                         </div>
-                                                    </div>
+                                                    </button>
                                                 </motion.div>
                                             ))}
                                         </div>
@@ -404,12 +414,17 @@ export default function PdfToImages() {
                                                     transition={{ delay: index * 0.05 }}
                                                     className="group relative overflow-hidden rounded-xl border border-border bg-card"
                                                 >
-                                                    <div className="relative aspect-[3/4] overflow-hidden bg-muted">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setViewed({ file: new File([img.blob], img.name, { type: img.blob.type }) })}
+                                                        aria-label={`Enlarge ${img.name}`}
+                                                        className="relative block aspect-[3/4] w-full cursor-zoom-in overflow-hidden bg-muted focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none focus-visible:ring-inset"
+                                                    >
                                                         <img src={img.dataUrl} alt={img.name} className="h-full w-full object-contain" />
                                                         <div className="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-medium text-white">
                                                             {index + 1}
                                                         </div>
-                                                    </div>
+                                                    </button>
                                                     <div className="p-3">
                                                         <p className="truncate text-xs font-medium">{img.name}</p>
                                                         <p className="text-xs text-muted-foreground">{formatFileSize(img.blob.size)}</p>
@@ -422,12 +437,32 @@ export default function PdfToImages() {
                                             ))}
                                         </div>
                                     </AnimatePresence>
+                                    <SendTo
+                                        kind="image"
+                                        current="/tools/pdf-to-images"
+                                        trail={trail}
+                                        inputSize={fileSize}
+                                        output={{
+                                            label: `${convertedImages.length} image${convertedImages.length === 1 ? '' : 's'}`,
+                                            size: convertedImages.reduce((s, i) => s + i.blob.size, 0),
+                                        }}
+                                        getFiles={() => convertedImages.map((i) => new File([i.blob], i.name, { type: i.blob.type }))}
+                                    />
                                 </div>
                             )}
                         </>
                     )}
                 </div>
             </section>
+
+            {viewed && (
+                <PreviewDialog
+                    title={viewed.file.name}
+                    items={[{ label: viewed.page ? 'Your file' : 'Image', file: viewed.file }]}
+                    page={viewed.page}
+                    onClose={() => setViewed(null)}
+                />
+            )}
         </GuestLayout>
     );
 }

@@ -1,5 +1,6 @@
 /**
- * Invisible watermark: the document code is hidden in the luma channel by nudging two mid-frequency DCT
+ * The first invisible watermark, kept so files issued with it can still be read. New files use robust-watermark.ts.
+ * How it works: the document code is hidden in the luma channel by nudging two mid-frequency DCT
  * coefficients of every 8x8 block (their difference encodes one bit). Each bit is repeated over many blocks and
  * recovered by vote, so it survives JPEG recompression (quality >= ~70) and light brightness/contrast changes.
  * It does not survive cropping off the 8-pixel grid, heavy resizing, rotation or a photo of a screen.
@@ -127,19 +128,6 @@ function lumaOf(img: ImageData): Float32Array {
     for (let i = 0; i < y.length; i++) y[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
 
     return y;
-}
-
-/** Hides the code in the picture's brightness; colour is left as it was. */
-export function embedImageData(img: ImageData, code: string, strength = STRENGTH) {
-    const before = lumaOf(img);
-    const after = Float32Array.from(before);
-    embedLuma(after, img.width, img.height, code, strength);
-    const d = img.data;
-    for (let i = 0; i < before.length; i++) {
-        const delta = after[i] - before[i];
-        if (delta === 0) continue;
-        for (let k = 0; k < 3; k++) d[i * 4 + k] = Math.max(0, Math.min(255, Math.round(d[i * 4 + k] + delta)));
-    }
 }
 
 export function extractImageData(img: ImageData, strength = STRENGTH): string | null {

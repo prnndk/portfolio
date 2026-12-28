@@ -1,3 +1,4 @@
+import { FilePreview, PreviewDialog, PreviewThumb } from '@/components/file-preview';
 import { Button } from '@/components/ui/button';
 import { Check, Copy, Download, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
@@ -38,13 +39,36 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 }
 
 /** Shown after a document is built. For a registered document it carries the code and verify link to keep. */
-export function TraceResult({ receipt, onDownload, onReset }: { receipt: TraceReceipt | null; onDownload: () => void; onReset: () => void }) {
+export function TraceResult({
+    receipt,
+    files,
+    onDownload,
+    onReset,
+}: {
+    receipt: TraceReceipt | null;
+    /** The finished files, shown so the result can be checked before it is shared. */
+    files: File[];
+    onDownload: () => void;
+    onReset: () => void;
+}) {
+    const [viewed, setViewed] = useState<File | null>(null);
+
     return (
         <div className="flex flex-col gap-4 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-5">
             <div className="flex items-center gap-2 font-heading text-lg font-bold">
                 <Check className="h-5 w-5 text-emerald-500" />
                 {receipt ? 'Document registered and ready' : 'Document ready'}
             </div>
+            {files.length === 1 ? (
+                <FilePreview file={files[0]} label="Finished file" />
+            ) : (
+                <div className="flex flex-wrap gap-2">
+                    {files.map((f, i) => (
+                        <PreviewThumb key={i} file={f} onOpen={() => setViewed(f)} />
+                    ))}
+                </div>
+            )}
+            {viewed && <PreviewDialog title={viewed.name} items={[{ label: 'Finished file', file: viewed }]} onClose={() => setViewed(null)} />}
             {receipt && (
                 <>
                     <CopyRow label="Document code" value={receipt.code} />

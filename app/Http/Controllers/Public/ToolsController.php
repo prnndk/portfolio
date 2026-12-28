@@ -49,6 +49,56 @@ class ToolsController extends Controller
         return Inertia::render('Public/Tools/PdfRotate');
     }
 
+    public function pdfOrganize(): Response
+    {
+        return Inertia::render('Public/Tools/PdfOrganize');
+    }
+
+    public function pdfPageNumbers(): Response
+    {
+        return Inertia::render('Public/Tools/PdfPageNumbers');
+    }
+
+    public function qrCode(): Response
+    {
+        return Inertia::render('Public/Tools/QrCode');
+    }
+
+    public function redact(): Response
+    {
+        return Inertia::render('Public/Tools/Redact');
+    }
+
+    public function pdfPassword(): Response
+    {
+        return Inertia::render('Public/Tools/PdfPassword');
+    }
+
+    public function imageToText(): Response
+    {
+        return Inertia::render('Public/Tools/ImageToText');
+    }
+
+    public function imageToSize(): Response
+    {
+        return Inertia::render('Public/Tools/ImageToSize');
+    }
+
+    public function heicToJpg(): Response
+    {
+        return Inertia::render('Public/Tools/HeicToJpg');
+    }
+
+    public function pasFoto(): Response
+    {
+        return Inertia::render('Public/Tools/PasFoto');
+    }
+
+    public function removeMetadata(): Response
+    {
+        return Inertia::render('Public/Tools/RemoveMetadata');
+    }
+
     public function watermark(): Response
     {
         return Inertia::render('Public/Tools/Watermark');
@@ -66,6 +116,6 @@ class ToolsController extends Controller
 
     public function verify(TraceService $traces): Response
     {
-        return Inertia::render('Public/Tools/Verify', ['initial' => null, 'publicKey' => $traces->publicKey()]);
+        return Inertia::render('Public/Tools/Verify', ['initial' => null, 'publicKeys' => $traces->publicKeys()]);
     }
 }

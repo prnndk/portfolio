@@ -4,7 +4,7 @@ import { FadeIn } from '@/components/aceternity/text-reveal';
 import { PixelRoof } from '@/components/pixel-pal/pixel-roof';
 import { Mascot } from '@/components/portfolio/mascot';
 import { ProjectTile } from '@/components/portfolio/project-tile';
-import { Container, CursorHint, EmptyBlock, LiveClock, MagneticLink, Marquee, SectionHeader, SpinBadge } from '@/components/portfolio/signal';
+import { Container, EmptyBlock, LiveClock, MagneticLink, Marquee, SectionHeader, SpinBadge } from '@/components/portfolio/signal';
 import { TypedCycle } from '@/components/portfolio/typed-cycle';
 import { Seo } from '@/components/seo';
 import GuestLayout from '@/layouts/guest-layout';
@@ -44,6 +44,16 @@ const tools = [
     { label: 'PDF → images', href: '/tools/pdf-to-images' },
     { label: 'PDF compress', href: '/tools/pdf-compress' },
     { label: 'PDF rotate', href: '/tools/pdf-rotate' },
+    { label: 'PDF organize', href: '/tools/pdf-organize' },
+    { label: 'Page numbers', href: '/tools/pdf-page-numbers' },
+    { label: 'QR code', href: '/tools/qr-code' },
+    { label: 'Redact', href: '/tools/redact' },
+    { label: 'PDF password', href: '/tools/pdf-password' },
+    { label: 'Image to text', href: '/tools/image-to-text' },
+    { label: 'Photo to 200 KB', href: '/tools/compress-image-to-size' },
+    { label: 'HEIC → JPG', href: '/tools/heic-to-jpg' },
+    { label: 'Pas foto', href: '/tools/pas-foto' },
+    { label: 'Remove metadata', href: '/tools/remove-photo-metadata' },
 ];
 
 // Bento rhythm for the 12-column work grid
@@ -82,7 +92,6 @@ export default function Welcome({ projects = [], activities = [], posts = [], te
     const heroRef = useRef<HTMLElement>(null);
     const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
     const sceneY = useTransform(scrollYProgress, [0, 1], [0, 140]);
-    const sceneScale = useTransform(scrollYProgress, [0, 1], [1, 0.82]);
     const nameY = useTransform(scrollYProgress, [0, 1], [0, -60]);
     const stackGroups = Object.entries(
         techStacks.reduce<Record<string, TechStack[]>>((acc, stack) => {
@@ -93,7 +102,11 @@ export default function Welcome({ projects = [], activities = [], posts = [], te
 
     return (
         <GuestLayout>
-            <Seo title="Home" description="Software Engineer specializing in modern web development with Laravel, React, and Golang." />
+            <Seo
+                title="Arya Gading Prinandika – Software Engineer"
+                description="Digital Portfolio of Arya Gading Prinandika - Software Engineer specializing in modern web development with Laravel, React, and Golang."
+                url="/"
+            />
 
             {/* Hero */}
             <section id="hero" ref={heroRef} className="relative overflow-hidden pt-28 pb-16 md:pt-36">
@@ -156,16 +169,15 @@ export default function Welcome({ projects = [], activities = [], posts = [], te
                         </div>
                     </div>
 
-                    <motion.div style={{ y: sceneY, scale: sceneScale }} className="relative h-80 sm:h-[440px] lg:h-[560px]">
+                    <motion.div style={{ y: sceneY }} className="relative h-80 sm:h-[440px] lg:h-[560px]">
                         <div className="absolute inset-8 rounded-full bg-primary/15 blur-3xl" aria-hidden="true" />
                         {webgl ? (
-                            <Suspense fallback={<Mascot className="relative mx-auto h-full" />}>
+                            <Suspense fallback={null}>
                                 <HeroScene />
                             </Suspense>
                         ) : (
                             <Mascot className="relative mx-auto h-full" />
                         )}
-                        {webgl && <CursorHint className="absolute bottom-0 left-1/2 hidden -translate-x-1/2 sm:flex" />}
                         <SpinBadge
                             text="WEB · MOBILE · INFRA · AI · WEB · MOBILE · INFRA · AI ·"
                             className="absolute top-0 right-0 hidden size-28 lg:block"
@@ -341,7 +353,7 @@ export default function Welcome({ projects = [], activities = [], posts = [], te
                         <div className="flex h-full flex-col gap-6 rounded-3xl bg-accent2 p-8 text-accent2-foreground md:p-10">
                             <span className="font-mono text-xs tracking-[0.14em] uppercase opacity-80">06 / Tools · free</span>
                             <h2 className="font-heading text-4xl leading-[0.95] font-extrabold tracking-[-0.045em] md:text-5xl">
-                                7 tools. Zero uploads. Your files never leave the browser.
+                                {tools.length} tools. Zero uploads. Your files never leave the browser.
                             </h2>
                             <div className="mt-auto flex flex-wrap gap-2">
                                 {tools.map((tool) => (

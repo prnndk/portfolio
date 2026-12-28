@@ -1,14 +1,17 @@
 'use client';
 
+import { PreviewDialog } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import { downloadAsZip, downloadBlob, formatFileSize, getPdfPages, splitPdf, splitPdfToIndividual } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import type { PdfPage } from '@/types/pdf-tools';
 import { Link } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, Check, Download, Eye, FileText, Loader2, Package, Scissors, Shield, Upload, X, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Download, Eye, FileText, Loader2, Maximize2, Package, Scissors, Shield, Upload, Zap } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
@@ -21,13 +24,13 @@ export default function PdfSplit() {
     const [isLoading, setIsLoading] = useState(false);
     const [isProcessing, setIsProcessing] = useState(false);
     const [extractedData, setExtractedData] = useState<Uint8Array | null>(null);
+    const [viewedPage, setViewedPage] = useState<number | null>(null);
     const [showPreview, setShowPreview] = useState(false);
 
-    const previewUrl = useMemo(() => {
-        if (!extractedData) return null;
-        const blob = new Blob([extractedData as BlobPart], { type: 'application/pdf' });
-        return URL.createObjectURL(blob);
-    }, [extractedData]);
+    const result = useMemo(
+        () => extractedData && new File([extractedData as BlobPart], 'extracted.pdf', { type: 'application/pdf' }),
+        [extractedData],
+    );
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         if (acceptedFiles.length === 0) return;
@@ -53,9 +56,11 @@ export default function PdfSplit() {
         accept: { 'application/pdf': ['.pdf'] },
         multiple: false,
     });
+    const trail = useHandoff(onDrop);
 
     const togglePage = (pageNumber: number) => {
         setPages((prev) => prev.map((p) => (p.pageNumber === pageNumber ? { ...p, selected: !p.selected } : p)));
+        setExtractedData(null);
     };
 
     const selectAll = () => setPages((prev) => prev.map((p) => ({ ...p, selected: true })));
@@ -108,7 +113,6 @@ export default function PdfSplit() {
     };
 
     const reset = () => {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
         setFile(null);
         setFileName('');
         setFileSize(0);
@@ -328,6 +332,18 @@ export default function PdfSplit() {
                                                         </div>
                                                     </div>
                                                 )}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        setViewedPage(page.pageNumber);
+                                                    }}
+                                                    aria-label={`Enlarge page ${page.pageNumber}`}
+                                                    title="Enlarge"
+                                                    className="absolute right-1 bottom-1 flex size-11 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-black/80 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
+                                                >
+                                                    <Maximize2 className="h-4 w-4" />
+                                                </button>
                                             </div>
 
                                             <div className="p-2 text-center">
@@ -366,6 +382,20 @@ export default function PdfSplit() {
                                             Download
                                         </Button>
                                     </div>
+                                    <div className="mt-4">
+                                        <SendTo
+                                            kind="pdf"
+                                            current="/tools/pdf-split"
+                                            trail={trail}
+                                            inputSize={fileSize}
+                                            output={{ label: 'Extracted', size: extractedData.byteLength }}
+                                            getFiles={() => [
+                                                new File([extractedData as BlobPart], fileName.replace(/\.pdf$/i, '') + '_extracted.pdf', {
+                                                    type: 'application/pdf',
+                                                }),
+                                            ]}
+                                        />
+                                    </div>
                                 </motion.div>
                             )}
                         </>
@@ -373,40 +403,17 @@ export default function PdfSplit() {
                 </div>
             </section>
 
-            {/* PDF Preview Modal */}
-            <AnimatePresence>
-                {showPreview && previewUrl && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                        onClick={() => setShowPreview(false)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-background shadow-2xl"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex items-center justify-between border-b px-6 py-4">
-                                <h3 className="font-semibold">PDF Preview — Extracted Pages</h3>
-                                <div className="flex items-center gap-3">
-                                    <Button size="sm" onClick={handleDownloadExtracted}>
-                                        <Download className="mr-2 h-4 w-4" />
-                                        Download
-                                    </Button>
-                                    <button onClick={() => setShowPreview(false)} className="rounded-lg p-1 hover:bg-accent">
-                                        <X className="h-5 w-5" />
-                                    </button>
-                                </div>
-                            </div>
-                            <iframe src={previewUrl} className="w-full flex-1" title="PDF Preview" />
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {viewedPage && file && (
+                <PreviewDialog title={fileName} items={[{ label: 'Your file', file }]} page={viewedPage} onClose={() => setViewedPage(null)} />
+            )}
+            {showPreview && result && (
+                <PreviewDialog
+                    title="Extracted pages"
+                    items={[{ label: 'Extracted pages', file: result }]}
+                    onClose={() => setShowPreview(false)}
+                    onDownload={handleDownloadExtracted}
+                />
+            )}
         </GuestLayout>
     );
 }

@@ -4,12 +4,13 @@ import { FadeIn } from '@/components/aceternity/text-reveal';
 import { MDXContent } from '@/components/mdx-content';
 import { ScrollProgress } from '@/components/portfolio/scroll-progress';
 import { ScrollToTop } from '@/components/portfolio/scroll-to-top';
+import { ClientHead } from '@/components/seo';
 import { TableOfContents } from '@/components/table-of-contents';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import { type Post } from '@/types';
-import { Head, Link } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { ArrowLeft, Calendar, Clock, Facebook, Linkedin, Link as LinkIcon, Twitter } from 'lucide-react';
 import { useRef } from 'react';
 import { toast } from 'sonner';
@@ -90,7 +91,7 @@ export default function BlogShow({ post, relatedPosts = [] }: Props) {
 
     return (
         <GuestLayout>
-            <Head>
+            <ClientHead>
                 <title>{`${post.title} | Gading Portfolio Blog`}</title>
                 <meta name="description" content={post.excerpt || post.content.substring(0, 160)} />
                 <meta name="author" content="Arya Gading Prinandika" />
@@ -119,7 +120,7 @@ export default function BlogShow({ post, relatedPosts = [] }: Props) {
 
                 {/* JSON-LD Structured Data */}
                 <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-            </Head>
+            </ClientHead>
 
             {/* Scroll progress indicator — bound to the article body */}
             <ScrollProgress target={articleRef} />

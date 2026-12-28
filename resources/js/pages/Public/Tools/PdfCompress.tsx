@@ -1,14 +1,17 @@
 'use client';
 
+import { FilePreview } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import type { CompressionLevel } from '@/lib/pdf-utils';
 import { compressPdf, downloadBlob, formatFileSize } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Check, Download, Eye, FileDown, FileText, Loader2, Shield, Upload, X, Zap } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowLeft, ArrowRight, Check, Download, FileDown, FileText, Loader2, Shield, Upload, Zap } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
@@ -22,14 +25,13 @@ export default function PdfCompress() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [compressionLevel, setCompressionLevel] = useState<CompressionLevel>('medium');
     const [progress, setProgress] = useState(0);
-    const [showPreview, setShowPreview] = useState(false);
 
-    // Create blob URL for PDF preview (memoized so it doesn't recreate on every render)
-    const previewUrl = useMemo(() => {
-        if (!compressedData) return null;
-        const blob = new Blob([compressedData as BlobPart], { type: 'application/pdf' });
-        return URL.createObjectURL(blob);
-    }, [compressedData]);
+    // both previews turn pages together
+    const [page, setPage] = useState(1);
+    const result = useMemo(
+        () => compressedData && new File([compressedData as BlobPart], 'compressed.pdf', { type: 'application/pdf' }),
+        [compressedData],
+    );
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         if (acceptedFiles.length === 0) return;
@@ -46,6 +48,7 @@ export default function PdfCompress() {
         accept: { 'application/pdf': ['.pdf'] },
         multiple: false,
     });
+    const trail = useHandoff(onDrop);
 
     const handleCompress = async () => {
         if (!file) return;
@@ -79,13 +82,12 @@ export default function PdfCompress() {
     };
 
     const reset = () => {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
         setFile(null);
         setFileName('');
         setOriginalSize(0);
         setCompressedSize(null);
         setCompressedData(null);
-        setShowPreview(false);
+        setPage(1);
     };
 
     const savingsPercent = compressedSize !== null ? ((originalSize - compressedSize) / originalSize) * 100 : 0;
@@ -227,8 +229,9 @@ export default function PdfCompress() {
                                 className="rounded-2xl border border-border bg-card p-8"
                             >
                                 <div className="flex flex-col items-center space-y-6 text-center">
-                                    <div className="inline-flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                                        <FileText className="h-10 w-10" />
+                                    <div className={cn('grid w-full gap-4', result ? 'sm:grid-cols-2' : 'max-w-md')}>
+                                        <FilePreview file={file} label="Original" page={page} onPage={setPage} />
+                                        {result && <FilePreview file={result} label="Compressed" page={page} onPage={setPage} />}
                                     </div>
 
                                     <div>
@@ -328,15 +331,23 @@ export default function PdfCompress() {
                                                     )}
                                                     Re-compress
                                                 </Button>
-                                                <Button variant="outline" onClick={() => setShowPreview(true)}>
-                                                    <Eye className="mr-2 h-4 w-4" />
-                                                    Preview
-                                                </Button>
                                                 <Button onClick={handleDownload}>
                                                     <Download className="mr-2 h-4 w-4" />
                                                     Download
                                                 </Button>
                                             </div>
+                                            <SendTo
+                                                kind="pdf"
+                                                current="/tools/pdf-compress"
+                                                trail={trail}
+                                                inputSize={originalSize}
+                                                output={{ label: 'Compressed', size: compressedSize }}
+                                                getFiles={() => [
+                                                    new File([compressedData as BlobPart], fileName.replace(/\.pdf$/i, '') + '_compressed.pdf', {
+                                                        type: 'application/pdf',
+                                                    }),
+                                                ]}
+                                            />
                                         </div>
                                     )}
                                 </div>
@@ -345,45 +356,6 @@ export default function PdfCompress() {
                     )}
                 </div>
             </section>
-
-            {/* PDF Preview Modal */}
-            <AnimatePresence>
-                {showPreview && previewUrl && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                        onClick={() => setShowPreview(false)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-xl bg-card shadow-2xl"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-                                <div className="flex items-center gap-2">
-                                    <Eye className="h-4 w-4 text-primary" />
-                                    <span className="text-sm font-medium">PDF Preview</span>
-                                    <span className="text-xs text-muted-foreground">— {formatFileSize(compressedData!.byteLength)}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Button size="sm" onClick={handleDownload}>
-                                        <Download className="mr-1.5 h-3.5 w-3.5" />
-                                        Download
-                                    </Button>
-                                    <button onClick={() => setShowPreview(false)} className="rounded-lg p-1.5 transition-colors hover:bg-muted">
-                                        <X className="h-4 w-4" />
-                                    </button>
-                                </div>
-                            </div>
-                            <iframe src={previewUrl} className="h-[calc(85vh-3.25rem)] w-full" title="Compressed PDF Preview" />
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
         </GuestLayout>
     );
 }

@@ -22,6 +22,7 @@ use App\Http\Controllers\Public\ProjectController;
 use App\Http\Controllers\Public\ToolsController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\ShortLinkRedirectController;
+use App\Http\Controllers\SitemapController;
 use Illuminate\Support\Facades\Route;
 
 // ── OpenGraph Image Generation ────────────────────────────────────────────────
@@ -55,6 +56,8 @@ Route::prefix('blog')->name('blog.')->group(function () {
 });
 
 Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
+Route::get('/site-map', [SitemapController::class, 'directory'])->name('site-map');
 
 Route::get('/search', SearchController::class)
     ->middleware('throttle:30,1')
@@ -69,10 +72,21 @@ Route::prefix('tools')->name('tools.')->group(function () {
     Route::get('/pdf-to-images',  [ToolsController::class, 'pdfToImages'])->name('pdf-to-images');
     Route::get('/pdf-compress',   [ToolsController::class, 'pdfCompress'])->name('pdf-compress');
     Route::get('/pdf-rotate',     [ToolsController::class, 'pdfRotate'])->name('pdf-rotate');
+    Route::get('/pdf-organize',    [ToolsController::class, 'pdfOrganize'])->name('pdf-organize');
+    Route::get('/pdf-page-numbers', [ToolsController::class, 'pdfPageNumbers'])->name('pdf-page-numbers');
+    Route::get('/qr-code',         [ToolsController::class, 'qrCode'])->name('qr-code');
+    Route::get('/redact', [ToolsController::class, 'redact'])->name('redact');
+    Route::get('/pdf-password', [ToolsController::class, 'pdfPassword'])->name('pdf-password');
+    Route::get('/image-to-text', [ToolsController::class, 'imageToText'])->name('image-to-text');
+    Route::get('/compress-image-to-size', [ToolsController::class, 'imageToSize'])->name('compress-image-to-size');
+    Route::get('/heic-to-jpg', [ToolsController::class, 'heicToJpg'])->name('heic-to-jpg');
+    Route::get('/pas-foto', [ToolsController::class, 'pasFoto'])->name('pas-foto');
+    Route::get('/remove-photo-metadata', [ToolsController::class, 'removeMetadata'])->name('remove-photo-metadata');
     Route::get('/watermark',       [ToolsController::class, 'watermark'])->name('watermark');
     Route::get('/image-watermark', [ToolsController::class, 'imageWatermark'])->name('image-watermark');
     Route::get('/pdf-sign',        [ToolsController::class, 'pdfSign'])->name('pdf-sign');
     Route::get('/verify',          [ToolsController::class, 'verify'])->name('verify');
+    Route::get('/keys',            [DocumentTraceController::class, 'keys'])->name('keys');
 
     // Document trace API: only hashes, codes and passphrase-encrypted metadata ever reach the server
     Route::post('/trace', [DocumentTraceController::class, 'store'])->middleware('throttle:doc-trace-create')->name('trace.store');

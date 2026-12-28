@@ -8,45 +8,43 @@
     <meta name="author" content="Arya Gading Prinandika">
     <meta name="theme-color" content="#0d0d0f" media="(prefers-color-scheme: dark)">
     <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
-    <meta name="keywords"
-        content="portfolio, arya gading, arya gading prinandika, gading, prinandika, gading prinandika,software engineer, laravel, react, golang, web development">
-    <meta name="description"
+    <meta inertia name="description"
         content="{{ $seo['description'] ?? 'Portfolio of Arya Gading Prinandika - Software Engineer specializing in modern web development with Laravel, React, and Golang.' }}">
 
     {{-- Dynamic OpenGraph Meta Tags (SSR) - These are essential for social media crawlers --}}
-    <meta property="og:type" content="{{ $seo['type'] ?? 'website' }}">
-    <meta property="og:locale" content="en_US">
-    <meta property="og:site_name" content="{{ config('app.name', 'Portfolio Gading') }}">
-    <meta property="og:title" content="{{ $seo['title'] ?? config('app.name', 'Portfolio Gading') }}">
-    <meta property="og:description"
+    <meta inertia property="og:type" content="{{ $seo['type'] ?? 'website' }}">
+    <meta inertia property="og:locale" content="en_US">
+    <meta inertia property="og:site_name" content="{{ config('app.name', 'Portfolio Gading') }}">
+    <meta inertia property="og:title" content="{{ $seo['title'] ?? config('app.name', 'Portfolio Gading') }}">
+    <meta inertia property="og:description"
         content="{{ $seo['description'] ?? 'Portfolio of Arya Gading Prinandika - Software Engineer specializing in modern web development with Laravel, React, and Golang.' }}">
-    <meta property="og:image" content="{{ $seo['image'] ?? config('app.url') . '/opengraph.png' }}">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:url" content="{{ $seo['url'] ?? url()->current() }}">
+    <meta inertia property="og:image" content="{{ $seo['image'] ?? config('app.url') . '/opengraph.png' }}">
+    <meta inertia property="og:image:width" content="1200">
+    <meta inertia property="og:image:height" content="630">
+    <meta inertia property="og:url" content="{{ $seo['url'] ?? url()->current() }}">
     @if(isset($seo['published_time']))
-        <meta property="article:published_time" content="{{ $seo['published_time'] }}">
+        <meta inertia property="article:published_time" content="{{ $seo['published_time'] }}">
     @endif
     @if(isset($seo['modified_time']))
-        <meta property="article:modified_time" content="{{ $seo['modified_time'] }}">
+        <meta inertia property="article:modified_time" content="{{ $seo['modified_time'] }}">
     @endif
     @if(isset($seo['type']) && $seo['type'] === 'article')
-        <meta property="article:author" content="Arya Gading Prinandika">
+        <meta inertia property="article:author" content="Arya Gading Prinandika">
     @endif
 
     {{-- Twitter Card Meta Tags --}}
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{{ $seo['title'] ?? config('app.name', 'Portfolio Gading') }}">
-    <meta name="twitter:description"
+    <meta inertia name="twitter:card" content="summary_large_image">
+    <meta inertia name="twitter:title" content="{{ $seo['title'] ?? config('app.name', 'Portfolio Gading') }}">
+    <meta inertia name="twitter:description"
         content="{{ Str::limit($seo['description'] ?? 'Portfolio of Arya Gading Prinandika - Software Engineer specializing in modern web development.', 200) }}">
-    <meta name="twitter:image" content="{{ $seo['image'] ?? config('app.url') . '/opengraph.png' }}">
-    <meta name="twitter:creator" content="@aryagading">
+    <meta inertia name="twitter:image" content="{{ $seo['image'] ?? config('app.url') . '/opengraph.png' }}">
+    <meta inertia name="twitter:creator" content="@aryagading">
 
     {{-- JSON-LD Structured Data (server-side for crawlers) --}}
     @if(isset($jsonLd) && !empty($jsonLd))
         @foreach($jsonLd as $schema)
-            <script
-                type="application/ld+json">{!! json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) !!}</script>
+            <script inertia
+                type="application/ld+json">{!! json_encode($schema, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) !!}</script>
         @endforeach
     @endif
 
@@ -103,35 +101,31 @@
             background: oklch(0.7 0.19 40);
         }
 
-        /* pulsing dot on the cover while the bundle downloads */
+        /* blinking pixel on the cover while the bundle downloads */
         html.is-loading::after {
             content: '';
             position: fixed;
             top: 50%;
             left: 50%;
             z-index: 99;
-            width: 14px;
-            height: 14px;
-            margin: -7px 0 0 -7px;
-            border-radius: 50%;
+            width: 16px;
+            height: 16px;
+            margin: -8px 0 0 -8px;
             background: #0d0d0f;
-            animation: coverPulse 1s ease-in-out infinite;
+            animation: coverPulse 0.8s steps(2, jump-none) infinite;
         }
 
         @keyframes coverPulse {
-            50% { transform: scale(2.2); opacity: 0.35; }
+            50% { transform: translateX(24px); opacity: 0.35; }
         }
     </style>
 
-    <title inertia>{{ config('app.name', 'Laravel') }}</title>
+    <title inertia>{{ $seo['title'] ?? config('app.name', 'Laravel') }}</title>
 
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <link rel="canonical" href="{{ url()->current() }}">
-
-    <link rel="preconnect" href="https://fonts.bunny.net">
-    <link href="https://fonts.bunny.net/css?family=bricolage-grotesque:400,600,700,800|inter:400,500,600|jetbrains-mono:400,500" rel="stylesheet" />
+    <link inertia rel="canonical" href="{{ $seo['url'] ?? url()->current() }}">
 
     @routes
     @viteReactRefresh

@@ -31,12 +31,14 @@ export interface OverlayInput {
 export function paintOverlay(i: OverlayInput) {
     const { ctx, pageW, pageH, scale, settings } = i;
     const k = i.sizeScale ?? 1;
+    // a zero-size picture gives k = 0: the footer shrink loop below would then step by 0 forever
+    if (!(pageW > 0 && pageH > 0 && scale > 0 && k > 0)) return;
     ctx.save();
     ctx.scale(scale, scale);
 
     const style = styleForPage(settings, i.text.page, i.text.pages);
     const lines = fillLines(style.text, i.text);
-    if (i.visible && style.enabled && lines.length) {
+    if (i.visible && style.enabled && lines.some((l) => l.trim())) {
         ctx.font = i.font.watermark(100);
         const widest = Math.max(...lines.map((l) => ctx.measureText(l).width / 100));
         const size = resolveSize(style, pageW, widest) * (style.size > 0 ? k : 1);

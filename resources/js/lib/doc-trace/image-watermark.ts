@@ -1,9 +1,9 @@
-import { embedImageData } from './dct-watermark';
 import { loadCanvasFont } from './fonts';
 import { writeTraceMeta } from './image-meta';
 import { type PlacedImage, paintOverlay } from './overlay-canvas';
 import type { SignaturePlacement, TraceInfo } from './pdf-watermark';
 import { loadImage } from './qr';
+import { embedDurable } from './robust-watermark';
 import { type ProtectSettings, styleForPage } from './template';
 
 export interface ImageBuild {
@@ -14,7 +14,15 @@ export interface ImageBuild {
     signatures?: SignaturePlacement[];
     customFont?: Uint8Array;
     qr?: ImageBitmap | null;
+    /** JPEG quality 0-1. */
+    quality?: number;
+    /** JPEG only: lower the quality step by step until the picture fits, or the floor is reached. */
+    maxBytes?: number;
+    /** Called when the hidden mark would not outlast repeated compression, for example on a tiny picture. */
+    onWeakMark?: () => void;
 }
+
+const QUALITY_FLOOR = 0.4;
 
 const MAX_SIDE = 8000;
 
@@ -58,15 +66,16 @@ export async function buildProtectedImage(o: ImageBuild): Promise<Uint8Array> {
         signatures,
     });
 
-    if (hidden && o.trace) {
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        embedImageData(data, o.trace.code);
-        ctx.putImageData(data, 0, 0);
-    }
+    if (hidden && o.trace && !(await embedDurable(canvas, o.trace.code)).durable) o.onWeakMark?.();
 
-    const blob = await new Promise<Blob>((res, rej) =>
-        canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not export the picture.'))), `image/${o.format}`, 0.92),
-    );
+    const encode = (q: number) =>
+        new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not export the picture.'))), `image/${o.format}`, q));
+    let q = o.quality ?? 0.92;
+    let blob = await encode(q);
+    while (o.maxBytes && o.format === 'jpeg' && blob.size > o.maxBytes && q > QUALITY_FLOOR) {
+        q = Math.max(QUALITY_FLOOR, q - 0.06);
+        blob = await encode(q);
+    }
     const bytes = new Uint8Array(await blob.arrayBuffer());
 
     return hidden && o.trace ? writeTraceMeta(bytes, o.trace.code) : bytes;

@@ -1,6 +1,7 @@
 'use client';
 
-import { Head, Link } from '@inertiajs/react';
+import { ClientHead } from '@/components/seo';
+import { Link } from '@inertiajs/react';
 
 import { FadeIn } from '@/components/aceternity/text-reveal';
 import { PageContainer } from '@/components/portfolio/signal';
@@ -66,7 +67,7 @@ export default function ProjectShow({ project }: Props) {
     return (
         <GuestLayout>
             {/* Enhanced SEO Head */}
-            <Head>
+            <ClientHead>
                 <title>{`${project.title} | Gading Portfolio Projects`}</title>
                 <meta name="description" content={project.description} />
                 <meta name="author" content="Arya Gading Prinandika" />
@@ -92,7 +93,7 @@ export default function ProjectShow({ project }: Props) {
 
                 {/* JSON-LD Structured Data */}
                 <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
-            </Head>
+            </ClientHead>
 
             <article>
                 <PageContainer>

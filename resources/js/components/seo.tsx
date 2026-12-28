@@ -1,4 +1,13 @@
 import { Head } from '@inertiajs/react';
+import type { ReactNode } from 'react';
+
+/**
+ * app.blade.php already prints the authoritative head tags for crawlers (computed on the server per route),
+ * so the server render skips these to avoid duplicates; in the browser they keep tags in sync on navigation.
+ */
+export function ClientHead({ children }: { children: ReactNode }) {
+    return typeof window === 'undefined' ? null : <Head>{children}</Head>;
+}
 
 interface SeoProps {
     title: string;
@@ -13,34 +22,33 @@ interface SeoProps {
 
 export function Seo({
     title,
-    description = "Portfolio and personal website highlighting projects, activities, and thoughts.",
+    description = 'Portfolio and personal website highlighting projects, activities, and thoughts.',
     image,
     url,
     type = 'website',
     publishedTime,
     author,
-    jsonLd
+    jsonLd,
 }: SeoProps) {
-
     const appName = import.meta.env.VITE_APP_NAME || 'Portfolio Arya Gading Prinandika';
     const appUrl = import.meta.env.VITE_APP_URL || 'https://aryagading.com';
 
     // Construct absolute image URL
-    const fullImage = image
-        ? (image.startsWith('http') ? image : `${appUrl}${image.startsWith('/') ? '' : '/'}${image}`)
-        : `${appUrl}/opengraph.png`; // Default OG image
+    const fullImage = image ? (image.startsWith('http') ? image : `${appUrl}${image.startsWith('/') ? '' : '/'}${image}`) : `${appUrl}/opengraph.png`; // Default OG image
 
     const fullUrl = url
-        ? (url.startsWith('http') ? url : `${appUrl}${url}`)
-        : typeof window !== 'undefined' ? window.location.href : appUrl;
+        ? url.startsWith('http')
+            ? url
+            : `${appUrl}${url}`
+        : typeof window !== 'undefined'
+          ? `${appUrl}${window.location.pathname}`
+          : appUrl;
 
     // Normalize jsonLd to an array
-    const jsonLdArray = jsonLd
-        ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd])
-        : [];
+    const jsonLdArray = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 
     return (
-        <Head>
+        <ClientHead>
             <title>{title}</title>
             <meta name="description" content={description} />
             <link rel="canonical" href={fullUrl} />
@@ -62,12 +70,8 @@ export function Seo({
             <meta name="twitter:creator" content="@aryagading" />
 
             {/* Article Specific */}
-            {type === 'article' && publishedTime && (
-                <meta property="article:published_time" content={publishedTime} />
-            )}
-            {type === 'article' && author && (
-                <meta property="article:author" content={author} />
-            )}
+            {type === 'article' && publishedTime && <meta property="article:published_time" content={publishedTime} />}
+            {type === 'article' && author && <meta property="article:author" content={author} />}
 
             {/* JSON-LD Structured Data */}
             {jsonLdArray.map((schema, i) => (
@@ -75,6 +79,6 @@ export function Seo({
                     {JSON.stringify(schema)}
                 </script>
             ))}
-        </Head>
+        </ClientHead>
     );
 }

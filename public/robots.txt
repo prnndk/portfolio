@@ -1,24 +1,13 @@
 User-agent: *
 Allow: /
-Allow: /tools/
-Allow: /projects/
-Allow: /blog/
-Allow: /activities/
-Allow: /about
-Allow: /contact
-Allow: /favorites
 
 Disallow: /admin/
 Disallow: /dashboard
 Disallow: /login
 Disallow: /register
 Disallow: /settings/
-Disallow: /og/
-Disallow: /build/
-Disallow: /vendor/
-
-# Crawl-delay for polite crawling
-Crawl-delay: 2
+Disallow: /search
+Disallow: /v/
+Disallow: /og/generate
 
 Sitemap: https://aryagading.com/sitemap.xml
-Host: https://aryagading.com

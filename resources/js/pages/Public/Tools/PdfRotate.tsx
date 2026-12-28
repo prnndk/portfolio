@@ -1,14 +1,17 @@
 'use client';
 
+import { PreviewDialog } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import { downloadBlob, formatFileSize, getPdfPages, rotatePdfPages } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import type { PdfPage } from '@/types/pdf-tools';
 import { Link } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, Download, Eye, FileText, Loader2, RotateCcw, RotateCw, Shield, Upload, X, Zap } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FileText, Loader2, RotateCcw, RotateCw, Shield, Upload, Zap } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
@@ -23,11 +26,7 @@ export default function PdfRotate() {
     const [rotatedData, setRotatedData] = useState<Uint8Array | null>(null);
     const [showPreview, setShowPreview] = useState(false);
 
-    const previewUrl = useMemo(() => {
-        if (!rotatedData) return null;
-        const blob = new Blob([rotatedData as BlobPart], { type: 'application/pdf' });
-        return URL.createObjectURL(blob);
-    }, [rotatedData]);
+    const result = useMemo(() => rotatedData && new File([rotatedData as BlobPart], 'rotated.pdf', { type: 'application/pdf' }), [rotatedData]);
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         if (acceptedFiles.length === 0) return;
@@ -53,6 +52,7 @@ export default function PdfRotate() {
         accept: { 'application/pdf': ['.pdf'] },
         multiple: false,
     });
+    const trail = useHandoff(onDrop);
 
     const rotatePage = (pageNumber: number, angle: number) => {
         setPages((prev) => prev.map((p) => (p.pageNumber === pageNumber ? { ...p, rotation: (((p.rotation + angle) % 360) + 360) % 360 } : p)));
@@ -95,7 +95,6 @@ export default function PdfRotate() {
     };
 
     const reset = () => {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
         setFile(null);
         setFileName('');
         setFileSize(0);
@@ -382,6 +381,20 @@ export default function PdfRotate() {
                                             Download
                                         </Button>
                                     </div>
+                                    <div className="mt-4">
+                                        <SendTo
+                                            kind="pdf"
+                                            current="/tools/pdf-rotate"
+                                            trail={trail}
+                                            inputSize={fileSize}
+                                            output={{ label: 'Rotated', size: rotatedData.byteLength }}
+                                            getFiles={() => [
+                                                new File([rotatedData as BlobPart], fileName.replace(/\.pdf$/i, '') + '_rotated.pdf', {
+                                                    type: 'application/pdf',
+                                                }),
+                                            ]}
+                                        />
+                                    </div>
                                 </motion.div>
                             )}
                         </>
@@ -389,40 +402,14 @@ export default function PdfRotate() {
                 </div>
             </section>
 
-            {/* PDF Preview Modal */}
-            <AnimatePresence>
-                {showPreview && previewUrl && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                        onClick={() => setShowPreview(false)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-background shadow-2xl"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex items-center justify-between border-b px-6 py-4">
-                                <h3 className="font-semibold">PDF Preview — Rotated</h3>
-                                <div className="flex items-center gap-3">
-                                    <Button size="sm" onClick={handleDownload}>
-                                        <Download className="mr-2 h-4 w-4" />
-                                        Download
-                                    </Button>
-                                    <button onClick={() => setShowPreview(false)} className="rounded-lg p-1 hover:bg-accent">
-                                        <X className="h-5 w-5" />
-                                    </button>
-                                </div>
-                            </div>
-                            <iframe src={previewUrl} className="w-full flex-1" title="PDF Preview" />
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {showPreview && result && (
+                <PreviewDialog
+                    title="Rotated PDF"
+                    items={[{ label: 'Rotated PDF', file: result }]}
+                    onClose={() => setShowPreview(false)}
+                    onDownload={handleDownload}
+                />
+            )}
         </GuestLayout>
     );
 }

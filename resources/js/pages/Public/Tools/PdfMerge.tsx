@@ -1,9 +1,12 @@
 'use client';
 
+import { PreviewDialog } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import { createPdfFile, downloadBlob, formatFileSize, mergePdfs } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import type { PdfFile } from '@/types/pdf-tools';
 import { Link } from '@inertiajs/react';
@@ -18,13 +21,10 @@ export default function PdfMerge() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
     const [mergedData, setMergedData] = useState<Uint8Array | null>(null);
+    const [viewed, setViewed] = useState<PdfFile | null>(null);
     const [showPreview, setShowPreview] = useState(false);
 
-    const previewUrl = useMemo(() => {
-        if (!mergedData) return null;
-        const blob = new Blob([mergedData as BlobPart], { type: 'application/pdf' });
-        return URL.createObjectURL(blob);
-    }, [mergedData]);
+    const result = useMemo(() => mergedData && new File([mergedData as BlobPart], 'merged.pdf', { type: 'application/pdf' }), [mergedData]);
 
     const onDrop = useCallback(async (acceptedFiles: File[]) => {
         const newFiles: PdfFile[] = [];
@@ -33,6 +33,7 @@ export default function PdfMerge() {
             newFiles.push(pdfFile);
         }
         setPdfFiles((prev) => [...prev, ...newFiles]);
+        setMergedData(null);
     }, []);
 
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -40,6 +41,7 @@ export default function PdfMerge() {
         accept: { 'application/pdf': ['.pdf'] },
         multiple: true,
     });
+    const trail = useHandoff(onDrop);
 
     const removeFile = (id: string) => {
         setPdfFiles((prev) => prev.filter((f) => f.id !== id));
@@ -47,7 +49,6 @@ export default function PdfMerge() {
     };
 
     const clearAll = () => {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
         setPdfFiles([]);
         setMergedData(null);
         setShowPreview(false);
@@ -60,6 +61,7 @@ export default function PdfMerge() {
             updated.splice(to, 0, moved);
             return updated;
         });
+        setMergedData(null);
     };
 
     const handleDragStart = (index: number) => setDraggedIndex(index);
@@ -274,13 +276,19 @@ export default function PdfMerge() {
                                 >
                                     <GripVertical className="h-5 w-5 shrink-0 text-muted-foreground" />
 
-                                    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewed(pdfFile)}
+                                        disabled={pdfFile.status === 'error'}
+                                        aria-label={`Preview ${pdfFile.name}`}
+                                        className="flex h-20 w-16 shrink-0 cursor-zoom-in items-center justify-center overflow-hidden rounded-lg border border-border bg-muted transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-default"
+                                    >
                                         {pdfFile.thumbnail ? (
                                             <img src={pdfFile.thumbnail} alt="" className="h-full w-full object-cover" />
                                         ) : (
                                             <FileText className="h-6 w-6 text-muted-foreground" />
                                         )}
-                                    </div>
+                                    </button>
 
                                     <div className="min-w-0 flex-1">
                                         <p className="truncate text-sm font-medium">{pdfFile.name}</p>
@@ -331,6 +339,16 @@ export default function PdfMerge() {
                                     Download
                                 </Button>
                             </div>
+                            <div className="mt-4">
+                                <SendTo
+                                    kind="pdf"
+                                    current="/tools/pdf-merge"
+                                    trail={trail}
+                                    inputSize={pdfFiles.reduce((s, f) => s + f.size, 0)}
+                                    output={{ label: 'Merged', size: mergedData.byteLength }}
+                                    getFiles={() => [new File([mergedData as BlobPart], 'merged.pdf', { type: 'application/pdf' })]}
+                                />
+                            </div>
                         </motion.div>
                     )}
 
@@ -363,44 +381,15 @@ export default function PdfMerge() {
                 </div>
             </section>
 
-            {/* PDF Preview Modal */}
-            <AnimatePresence>
-                {showPreview && previewUrl && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                        onClick={() => setShowPreview(false)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-xl bg-card shadow-2xl"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-                                <div className="flex items-center gap-2">
-                                    <Eye className="h-4 w-4 text-primary" />
-                                    <span className="text-sm font-medium">Merged PDF Preview</span>
-                                    <span className="text-xs text-muted-foreground">— {formatFileSize(mergedData!.byteLength)}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Button size="sm" onClick={handleDownload}>
-                                        <Download className="mr-1.5 h-3.5 w-3.5" />
-                                        Download
-                                    </Button>
-                                    <button onClick={() => setShowPreview(false)} className="rounded-lg p-1.5 transition-colors hover:bg-muted">
-                                        <X className="h-4 w-4" />
-                                    </button>
-                                </div>
-                            </div>
-                            <iframe src={previewUrl} className="h-[calc(85vh-3.25rem)] w-full" title="Merged PDF Preview" />
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {viewed && <PreviewDialog title={viewed.name} items={[{ label: 'Your file', file: viewed.file }]} onClose={() => setViewed(null)} />}
+            {showPreview && result && (
+                <PreviewDialog
+                    title="Merged PDF"
+                    items={[{ label: 'Merged PDF', file: result }]}
+                    onClose={() => setShowPreview(false)}
+                    onDownload={handleDownload}
+                />
+            )}
         </GuestLayout>
     );
 }

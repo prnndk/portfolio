@@ -169,6 +169,10 @@ class TraceService
             'matched_by' => $result['matched_by'],
             'seal_valid' => $result['seal_valid'],
             'pages' => $result['pages'],
+            // everything a browser needs to check the Ed25519 signature itself against the public keys
+            'seal' => $trace?->seal && $trace->sha256
+                ? ['payload' => $this->sealPayload($trace, $trace->sha256), 'signature' => $trace->seal, 'version' => $trace->key_version]
+                : null,
             'trace' => $trace ? [
                 'code' => $trace->code,
                 'kind' => $trace->kind,
@@ -185,9 +189,10 @@ class TraceService
         ];
     }
 
-    public function publicKey(): ?string
+    /** Every generation's public key, so seals issued under older keys stay checkable. @return array<int, string> */
+    public function publicKeys(): array
     {
-        return $this->key($this->currentVersion())['seal_public'];
+        return collect(config('doc-trace.keys'))->map(fn ($k) => $k['seal_public'])->filter()->all();
     }
 
     private function lookupByPhash(array $phashes): ?array

@@ -16,96 +16,16 @@ import {
 } from '@/components/ui/navigation-menu';
 import { Toaster } from '@/components/ui/sonner';
 import { initializeTheme } from '@/hooks/use-appearance';
+import { toolItems } from '@/lib/tool-items';
 import { cn } from '@/lib/utils';
 import { Link, router } from '@inertiajs/react';
 import { motion, useMotionValueEvent, useScroll } from 'framer-motion';
-import { ChevronDown, FileSearch, FileText, Github, Image, Instagram, Linkedin, Mail, Menu, PenLine, Search, Stamp, Wrench, X } from 'lucide-react';
+import { ChevronDown, Github, Instagram, Linkedin, Mail, Menu, Search, Wrench, X } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 interface GuestLayoutProps {
     children: ReactNode;
 }
-
-// Tool items for bento grid
-const toolItems = [
-    {
-        title: 'Image Compressor',
-        href: '/tools/image-compress',
-        description: 'Compress images locally without uploading. Crop, rotate, and convert formats.',
-        icon: Image,
-        featured: true,
-    },
-    {
-        title: 'JPG to PDF',
-        href: '/tools/jpg-to-pdf',
-        description: 'Convert images into a PDF document with custom page size and orientation.',
-        icon: FileText,
-        featured: true,
-    },
-    {
-        title: 'PDF Merge',
-        href: '/tools/pdf-merge',
-        description: 'Combine multiple PDF files into a single document.',
-        icon: FileText,
-        featured: false,
-    },
-    {
-        title: 'PDF Split',
-        href: '/tools/pdf-split',
-        description: 'Extract specific pages or split a PDF into separate files.',
-        icon: FileText,
-        featured: false,
-    },
-    {
-        title: 'PDF to Images',
-        href: '/tools/pdf-to-images',
-        description: 'Convert PDF pages to high-quality JPG or PNG images.',
-        icon: FileText,
-        featured: false,
-    },
-    {
-        title: 'PDF Compress',
-        href: '/tools/pdf-compress',
-        description: 'Reduce PDF file size by optimizing the document.',
-        icon: FileText,
-        featured: false,
-    },
-    {
-        title: 'PDF Rotate',
-        href: '/tools/pdf-rotate',
-        description: 'Rotate individual or all pages of a PDF document.',
-        icon: FileText,
-        featured: false,
-    },
-    {
-        title: 'Watermark & Trace',
-        href: '/tools/watermark',
-        description: 'Per-page watermark, copyright footer and a hidden trace for shared PDFs.',
-        icon: Stamp,
-        featured: false,
-    },
-    {
-        title: 'Image Watermark',
-        href: '/tools/image-watermark',
-        description: 'Visible watermark plus an invisible code hidden in photos and scans.',
-        icon: Image,
-        featured: false,
-    },
-    {
-        title: 'Sign PDF',
-        href: '/tools/pdf-sign',
-        description: 'Place a PNG or drawn signature anywhere on a PDF.',
-        icon: PenLine,
-        featured: false,
-    },
-    {
-        title: 'Verify Document',
-        href: '/tools/verify',
-        description: 'Check where a PDF or picture came from and whether it was altered.',
-        icon: FileSearch,
-        featured: false,
-    },
-];
 
 // List item component for navigation menu
 const ListItem = ({
@@ -291,7 +211,7 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                                         More
                                     </NavigationMenuTrigger>
                                     <NavigationMenuContent>
-                                        <div className="w-[400px] p-4 md:w-[500px]">
+                                        <div className="w-[400px] p-4 md:w-[640px]">
                                             {/* Header */}
                                             <div className="mb-4 flex items-center justify-between">
                                                 <div className="flex items-center gap-2">
@@ -309,7 +229,7 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                                             </div>
 
                                             {/* Bento Grid */}
-                                            <ul className="grid gap-2">
+                                            <ul className="grid max-h-[calc(100vh-12rem)] gap-2 overflow-y-auto overscroll-contain md:grid-cols-2">
                                                 {toolItems.map((tool) => (
                                                     <ListItem
                                                         key={tool.title}
@@ -369,7 +289,7 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                 transition={{ duration: 0.2 }}
                 className="fixed inset-x-3 top-[68px] z-40 overflow-hidden md:hidden"
             >
-                <div className="rounded-2xl border border-border bg-background/95 p-4 shadow-xl shadow-black/10 backdrop-blur-xl">
+                <div className="max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background/95 p-4 shadow-xl shadow-black/10 backdrop-blur-xl">
                     <div className="space-y-1">
                         {navItems.map((item) =>
                             isInternalLink(item.href) ? (
@@ -470,11 +390,17 @@ export default function GuestLayout({ children }: GuestLayoutProps) {
                             </span>
                         </Link>
                         <nav aria-label="Footer" className="grid grid-cols-2 gap-x-10 gap-y-1 text-sm sm:grid-cols-3">
-                            {[...navItems.slice(1), { label: 'Tools', href: '/tools' }].map((item) => (
-                                <Link key={item.href} href={item.href} className="py-1.5 text-muted-foreground transition-colors hover:text-primary">
-                                    {item.label}
-                                </Link>
-                            ))}
+                            {[...navItems.slice(1), { label: 'Tools', href: '/tools' }, { label: 'Site directory', href: '/site-map' }].map(
+                                (item) => (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        className="py-1.5 text-muted-foreground transition-colors hover:text-primary"
+                                    >
+                                        {item.label}
+                                    </Link>
+                                ),
+                            )}
                         </nav>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">

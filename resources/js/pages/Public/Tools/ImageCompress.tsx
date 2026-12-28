@@ -3,11 +3,13 @@
 import { ImageEditorModal } from '@/components/image-editor-modal';
 import { ImagePreviewModal } from '@/components/image-preview-modal';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { useImageCompression } from '@/hooks/use-image-compression';
 import GuestLayout from '@/layouts/guest-layout';
-import { downloadAllAsZip, downloadImage, formatFileSize } from '@/lib/image-compression';
+import { downloadAllAsZip, downloadImage, formatFileSize, getFileExtension, getOutputMimeType } from '@/lib/image-compression';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import { CompressedImage, CropData, OutputFormat } from '@/types/image-compressor';
 import { Link } from '@inertiajs/react';
@@ -131,7 +133,7 @@ function ImagePreviewCard({
                 />
 
                 {/* Hover Overlay */}
-                <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
                     <div className="flex items-center gap-2">
                         <Button
                             size="icon"
@@ -166,7 +168,7 @@ function ImagePreviewCard({
                         e.stopPropagation();
                         onRemove();
                     }}
-                    className="absolute top-2 right-2 rounded-full bg-red-500/90 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-600"
+                    className="absolute top-2 right-2 rounded-full bg-red-500/90 p-1.5 text-white opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-red-600 pointer-coarse:opacity-100"
                 >
                     <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -403,10 +405,13 @@ export default function ImageCompressor() {
         reset,
     } = useImageCompression();
 
+    const trail = useHandoff(handleFilesAdded);
+
     // Modal states
     const [editingImage, setEditingImage] = useState<CompressedImage | null>(null);
     const [previewingImage, setPreviewingImage] = useState<CompressedImage | null>(null);
 
+    const done = images.filter((img) => img.status === 'completed' && img.compressedBlob);
     const completedCount = images.filter((img) => img.status === 'completed').length;
     const pendingCount = images.filter((img) => img.status === 'pending').length;
     const totalSavings = images.filter((img) => img.status === 'completed').reduce((acc, img) => acc + (img.originalSize - img.compressedSize), 0);
@@ -599,6 +604,27 @@ export default function ImageCompressor() {
                                     ))}
                                 </div>
                             </AnimatePresence>
+
+                            {completedCount > 0 && (
+                                <SendTo
+                                    kind="image"
+                                    current="/tools/image-compress"
+                                    trail={trail}
+                                    inputSize={done.reduce((s, i) => s + i.originalSize, 0)}
+                                    output={{ label: 'Compressed', size: done.reduce((s, i) => s + i.compressedSize, 0) }}
+                                    getFiles={() =>
+                                        done.map((i) => {
+                                            const type = getOutputMimeType(outputFormat, i.originalFile.type);
+
+                                            return new File(
+                                                [i.compressedBlob!],
+                                                `${i.originalFile.name.replace(/\.[^/.]+$/, '')}_compressed.${getFileExtension(type)}`,
+                                                { type },
+                                            );
+                                        })
+                                    }
+                                />
+                            )}
                         </>
                     )}
 

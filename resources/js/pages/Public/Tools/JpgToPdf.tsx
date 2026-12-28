@@ -1,10 +1,14 @@
 'use client';
 
+import { PreviewDialog } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import GuestLayout from '@/layouts/guest-layout';
+import { heicToJpeg } from '@/lib/image-io';
 import { compressPdf, downloadBlob, formatFileSize, generateId, getImageDimensions, imagesToPdf, readFileAsDataURL } from '@/lib/pdf-utils';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import type { ImageFile, PageOrientation, PageSize } from '@/types/pdf-tools';
 import { PAGE_SIZES } from '@/types/pdf-tools';
@@ -33,14 +37,12 @@ import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
 
 /**
- * Convert a HEIC/HEIF file to JPEG using heic2any
+ * Convert a HEIC/HEIF file to JPEG
  */
 async function convertHeicToJpeg(file: File): Promise<File> {
-    const heic2any = (await import('heic2any')).default;
-    const blob = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
-    const resultBlob = Array.isArray(blob) ? blob[0] : blob;
+    const blob = await heicToJpeg(file, 0.92);
     const newName = file.name.replace(/\.heic$/i, '.jpg').replace(/\.heif$/i, '.jpg');
-    return new File([resultBlob], newName, { type: 'image/jpeg' });
+    return new File([blob], newName, { type: 'image/jpeg' });
 }
 
 /**
@@ -108,12 +110,11 @@ export default function JpgToPdf() {
     const [showPdfPreview, setShowPdfPreview] = useState(false);
     const [pdfPreviewTarget, setPdfPreviewTarget] = useState<'original' | 'compressed'>('original');
 
-    // Create blob URL for PDF preview
-    const pdfPreviewUrl = useMemo(() => {
+    const pdfPreview = useMemo(() => {
         if (!pdfResult) return null;
         const data = pdfPreviewTarget === 'compressed' && pdfResult.compressed ? pdfResult.compressed : pdfResult.original;
-        const blob = new Blob([data as BlobPart], { type: 'application/pdf' });
-        return URL.createObjectURL(blob);
+
+        return new File([data as BlobPart], 'preview.pdf', { type: 'application/pdf' });
     }, [pdfResult, pdfPreviewTarget]);
 
     const isHeic = (file: File) => {
@@ -159,6 +160,7 @@ export default function JpgToPdf() {
         },
         multiple: true,
     });
+    const trail = useHandoff(onDrop);
 
     const removeImage = (id: string) => {
         setImages((prev) => prev.filter((img) => img.id !== id));
@@ -167,7 +169,6 @@ export default function JpgToPdf() {
 
     const clearAll = () => {
         setImages([]);
-        if (pdfPreviewUrl) URL.revokeObjectURL(pdfPreviewUrl);
         setPdfResult(null);
         setShowPdfPreview(false);
     };
@@ -569,18 +570,18 @@ export default function JpgToPdf() {
                                                         e.stopPropagation();
                                                         setPreviewIndex(index);
                                                     }}
-                                                    className="absolute bottom-2 left-2 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/80"
+                                                    className="absolute bottom-2 left-2 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-black/80 pointer-coarse:opacity-100"
                                                     title="Preview image"
                                                 >
                                                     <ZoomIn className="h-3.5 w-3.5" />
                                                 </button>
                                                 <button
                                                     onClick={() => removeImage(img.id)}
-                                                    className="absolute top-2 right-2 rounded-full bg-red-500/90 p-1.5 text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-red-600"
+                                                    className="absolute top-2 right-2 rounded-full bg-red-500/90 p-1.5 text-white opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-red-600 pointer-coarse:opacity-100"
                                                 >
                                                     <X className="h-3.5 w-3.5" />
                                                 </button>
-                                                <div className="absolute right-2 bottom-2 opacity-0 transition-opacity group-hover:opacity-100">
+                                                <div className="absolute right-2 bottom-2 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100">
                                                     <GripVertical className="h-5 w-5 text-white drop-shadow-md" />
                                                 </div>
                                             </div>
@@ -652,6 +653,23 @@ export default function JpgToPdf() {
                                     </div>
                                 )}
                             </div>
+                            <div className="mt-4">
+                                <SendTo
+                                    kind="pdf"
+                                    current="/tools/jpg-to-pdf"
+                                    trail={trail}
+                                    inputSize={images.reduce((s, i) => s + i.size, 0)}
+                                    output={{
+                                        label: pdfResult.compressed ? 'PDF (compressed)' : 'PDF',
+                                        size: (pdfResult.compressed ?? pdfResult.original).byteLength,
+                                    }}
+                                    getFiles={() => [
+                                        new File([(pdfResult.compressed ?? pdfResult.original) as BlobPart], 'images.pdf', {
+                                            type: 'application/pdf',
+                                        }),
+                                    ]}
+                                />
+                            </div>
                         </motion.div>
                     )}
 
@@ -684,55 +702,14 @@ export default function JpgToPdf() {
                 </div>
             </section>
 
-            {/* PDF Preview Modal */}
-            <AnimatePresence>
-                {showPdfPreview && pdfPreviewUrl && (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-                        onClick={() => setShowPdfPreview(false)}
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.9, opacity: 0 }}
-                            className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-xl bg-card shadow-2xl"
-                            onClick={(e) => e.stopPropagation()}
-                        >
-                            <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3">
-                                <div className="flex items-center gap-2">
-                                    <Eye className="h-4 w-4 text-primary" />
-                                    <span className="text-sm font-medium">
-                                        PDF Preview ({pdfPreviewTarget === 'compressed' ? 'Compressed' : 'Original'})
-                                    </span>
-                                    {pdfResult && (
-                                        <span className="text-xs text-muted-foreground">
-                                            —{' '}
-                                            {formatFileSize(
-                                                pdfPreviewTarget === 'compressed' && pdfResult.compressed
-                                                    ? pdfResult.compressed.byteLength
-                                                    : pdfResult.original.byteLength,
-                                            )}
-                                        </span>
-                                    )}
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <Button size="sm" onClick={() => handleDownload(pdfPreviewTarget === 'compressed')}>
-                                        <Download className="mr-1.5 h-3.5 w-3.5" />
-                                        Download
-                                    </Button>
-                                    <button onClick={() => setShowPdfPreview(false)} className="rounded-lg p-1.5 transition-colors hover:bg-muted">
-                                        <X className="h-4 w-4" />
-                                    </button>
-                                </div>
-                            </div>
-                            <iframe src={pdfPreviewUrl} className="h-[calc(85vh-3.25rem)] w-full" title="PDF Preview" />
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {showPdfPreview && pdfPreview && (
+                <PreviewDialog
+                    title="Your PDF"
+                    items={[{ label: pdfPreviewTarget === 'compressed' ? 'Compressed' : 'Original', file: pdfPreview }]}
+                    onClose={() => setShowPdfPreview(false)}
+                    onDownload={() => handleDownload(pdfPreviewTarget === 'compressed')}
+                />
+            )}
 
             {/* Image Preview Modal */}
             <AnimatePresence>

@@ -51,7 +51,7 @@ export interface ProtectSettings {
 
 export const DEFAULT_SETTINGS: ProtectSettings = {
     mode: 'both',
-    flatten: false,
+    flatten: true,
     qr: true,
     watermark: {
         enabled: true,
@@ -160,15 +160,20 @@ export function layoutMarks(w: number, h: number, tw: number, th: number, s: Wat
 
     const cw = tw * (1 + s.gapX);
     const ch = th * (1 + s.gapY);
+    // zero / NaN / negative cell (empty text, zero width) would make reach / cw Infinity and never end the loop
+    if (!(cw > 0) || !(ch > 0)) return [];
     const reach = Math.hypot(w, h) / 2 + Math.max(tw, th);
+    // cap before the loop: an extreme gap or size must not spin through millions of cells
+    const cols = Math.min(Math.ceil(reach / cw), 300);
+    const rows = Math.min(Math.ceil(reach / ch), 300);
     const rad = (angle * Math.PI) / 180;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
     const marks: Mark[] = [];
 
-    for (let j = -Math.ceil(reach / ch); j <= Math.ceil(reach / ch); j++) {
+    for (let j = -rows; j <= rows; j++) {
         const shift = s.stagger && Math.abs(j) % 2 === 1 ? cw / 2 : 0;
-        for (let i = -Math.ceil(reach / cw); i <= Math.ceil(reach / cw); i++) {
+        for (let i = -cols; i <= cols; i++) {
             const lx = i * cw + shift;
             const ly = j * ch;
             const x = w / 2 + lx * cos - ly * sin;

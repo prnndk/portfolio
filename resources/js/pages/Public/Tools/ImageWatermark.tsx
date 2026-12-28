@@ -1,17 +1,21 @@
 import { Field, Panel, Segmented } from '@/components/doc-trace/fields';
+import { MaxSize, toBytes } from '@/components/doc-trace/max-size';
 import { PagePreview } from '@/components/doc-trace/page-preview';
 import { type SignatureBlob, SignaturePanel } from '@/components/doc-trace/signature-panel';
 import { ToolShell } from '@/components/doc-trace/tool-shell';
 import { EMPTY_TRACE, TraceForm, type TraceFormValues, traceProblem } from '@/components/doc-trace/trace-form';
 import { type TraceReceipt, TraceResult } from '@/components/doc-trace/trace-result';
 import { WatermarkControls } from '@/components/doc-trace/watermark-controls';
+import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import { buildProtectedImage } from '@/lib/doc-trace/image-watermark';
 import { loadImage, qrPng } from '@/lib/doc-trace/qr';
 import { DEFAULT_SETTINGS, type ProtectSettings, type TextContext } from '@/lib/doc-trace/template';
 import { ApiError, createTrace, finalizeTrace } from '@/lib/doc-trace/trace-api';
-import { extractFromFile } from '@/lib/doc-trace/verify';
+import { PIXEL_LAYER, extractFromFile } from '@/lib/doc-trace/verify';
+import { IMAGE_ACCEPT, decodeImage } from '@/lib/image-io';
 import { downloadAsZip, downloadBlob, formatFileSize } from '@/lib/pdf-utils';
+import { type Stage, useHandoff } from '@/lib/tool-handoff';
 import { ImageIcon, Loader2, ShieldCheck, Stamp, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
@@ -25,17 +29,6 @@ interface Item {
     bitmap: ImageBitmap;
 }
 
-async function decode(file: File): Promise<ImageBitmap> {
-    if (/\.(heic|heif)$/i.test(file.name) || /hei[cf]/i.test(file.type)) {
-        const { default: heic2any } = await import('heic2any');
-        const out = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.95 });
-
-        return createImageBitmap(Array.isArray(out) ? out[0] : out);
-    }
-
-    return createImageBitmap(file);
-}
-
 export default function ImageWatermark() {
     const [items, setItems] = useState<Item[]>([]);
     const [loading, setLoading] = useState(false);
@@ -46,7 +39,16 @@ export default function ImageWatermark() {
     const [customFont, setCustomFont] = useState<Uint8Array | null>(null);
     const [qr, setQr] = useState<ImageBitmap | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
-    const [done, setDone] = useState<{ run: () => void; receipt: TraceReceipt | null } | null>(null);
+    const [quality, setQuality] = useState<'0.92' | '0.8' | '0.65'>('0.92');
+    const [maxKb, setMaxKb] = useState('');
+    const [done, setDone] = useState<{
+        run: () => void;
+        receipt: TraceReceipt | null;
+        files: File[];
+        stages: Stage[];
+        over: number;
+        sealed: boolean;
+    } | null>(null);
 
     const onDrop = useCallback(async (accepted: File[]) => {
         if (!accepted.length) return;
@@ -55,7 +57,7 @@ export default function ImageWatermark() {
             const next: Item[] = [];
             for (const file of accepted.slice(0, MAX_FILES)) {
                 try {
-                    next.push({ file, bitmap: await decode(file) });
+                    next.push({ file, bitmap: await decodeImage(file) });
                 } catch {
                     toast.error(`${file.name} could not be read.`);
                 }
@@ -69,8 +71,9 @@ export default function ImageWatermark() {
     }, []);
     const { getRootProps, getInputProps, isDragActive } = useDropzone({
         onDrop,
-        accept: { 'image/jpeg': [], 'image/png': [], 'image/webp': [], 'image/heic': ['.heic'], 'image/heif': ['.heif'] },
+        accept: IMAGE_ACCEPT,
     });
+    const trail = useHandoff(onDrop);
 
     const visible = !trace.enabled || settings.mode !== 'hidden';
     useEffect(() => {
@@ -117,6 +120,8 @@ export default function ImageWatermark() {
         }
 
         const out: { name: string; data: Uint8Array }[] = [];
+        const limit = format === 'jpeg' ? toBytes(maxKb) : null;
+        let over = 0;
         let receipt: TraceReceipt | null = null;
         try {
             for (const [i, item] of items.entries()) {
@@ -147,16 +152,24 @@ export default function ImageWatermark() {
                     format,
                     trace: info ?? undefined,
                     customFont: customFont ?? undefined,
+                    quality: Number(quality),
+                    maxBytes: limit ?? undefined,
                     qr: qrImg,
+                    onWeakMark: () =>
+                        toast.warning(`${item.file.name}: the hidden mark may not survive repeated compression. Use a larger picture or mode "Both".`),
                     signatures: signatures.map((s) => ({ id: s.id, png: s.png, x: s.x, y: s.y, w: s.w, aspect: s.aspect, pages: 'all' as const })),
                 });
                 const name = item.file.name.replace(/\.[^.]+$/, '') + (created ? '_traced' : '_watermarked') + (format === 'jpeg' ? '.jpg' : '.png');
 
                 if (created) {
                     const fp = await extractFromFile(new File([bytes as BlobPart], name, { type: `image/${format}` }));
+                    if (settings.mode !== 'visible' && !fp.layers.includes(PIXEL_LAYER)) {
+                        toast.warning(`${name}: the hidden pixel watermark did not survive this compression. Raise the size limit or quality.`);
+                    }
                     const { seal } = await finalizeTrace(created.code, created.token, fp.sha256, fp.phashes);
                     receipt = { code: created.code, verifyUrl: created.verifyUrl, sha256: fp.sha256, seal, pageCodes: created.pageCodes };
                 }
+                if (limit && bytes.byteLength > limit) over++;
                 out.push({ name, data: bytes });
             }
 
@@ -165,8 +178,12 @@ export default function ImageWatermark() {
                     ? downloadBlob(new Blob([out[0].data as BlobPart], { type: `image/${format}` }), out[0].name)
                     : downloadAsZip(out, 'protected_images.zip');
             run();
-            setDone({ run, receipt: out.length === 1 ? receipt : null });
+            const base: Stage[] = trail.length ? trail : [{ label: 'Original', size: items.reduce((s, i) => s + i.file.size, 0) }];
+            const stages = [...base, { label: 'Watermarked', size: out.reduce((s, o) => s + o.data.byteLength, 0) }];
+            const files = out.map((o) => new File([o.data as BlobPart], o.name, { type: `image/${format}` }));
+            setDone({ run, receipt: out.length === 1 ? receipt : null, files, stages, over, sealed: trace.enabled });
             toast.success(out.length === 1 ? 'Downloaded.' : `${out.length} pictures downloaded as a ZIP.`);
+            if (over) toast.warning(`${over} picture${over === 1 ? ' is' : 's are'} still over the size limit at the lowest quality.`);
         } catch (e) {
             toast.error(e instanceof ApiError ? e.message : (e as Error).message || 'Something went wrong.');
             console.error(e);
@@ -266,10 +283,44 @@ export default function ImageWatermark() {
                                     ]}
                                 />
                             </Field>
+                            {format === 'jpeg' && (
+                                <>
+                                    <Field
+                                        label="Quality"
+                                        hint="The original may have been compressed harder than this, so a higher quality can make the file bigger."
+                                    >
+                                        <Segmented
+                                            value={quality}
+                                            onChange={setQuality}
+                                            options={[
+                                                { value: '0.92', label: 'High' },
+                                                { value: '0.8', label: 'Balanced' },
+                                                { value: '0.65', label: 'Small' },
+                                            ]}
+                                        />
+                                    </Field>
+                                    <MaxSize
+                                        value={maxKb}
+                                        onChange={setMaxKb}
+                                        hint="Each picture's quality is lowered until it fits, down to a floor."
+                                    />
+                                </>
+                            )}
                         </Panel>
 
                         {done ? (
-                            <TraceResult receipt={done.receipt} onDownload={done.run} onReset={reset} />
+                            <>
+                                <TraceResult receipt={done.receipt} files={done.files} onDownload={done.run} onReset={reset} />
+                                <SendTo
+                                    kind="image"
+                                    sealed={done.sealed}
+                                    current="/tools/image-watermark"
+                                    trail={done.stages.slice(0, -1)}
+                                    inputSize={0}
+                                    output={done.stages[done.stages.length - 1]}
+                                    getFiles={() => done.files}
+                                />
+                            </>
                         ) : (
                             <Button
                                 type="button"

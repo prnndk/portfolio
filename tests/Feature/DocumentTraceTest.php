@@ -236,3 +236,20 @@ test('hamming distance counts differing bits', function () {
     expect(TraceService::hamming('0000000000000000', '0000000000000007'))->toBe(3)
         ->and(TraceService::hamming('ffffffffffffffff', 'ffffffffffffffff'))->toBe(0);
 });
+
+test('the seal can be verified by anyone with only the published public keys', function () {
+    [$data, $sha] = issue();
+
+    $keys = $this->getJson('/tools/keys')->assertOk()->assertJsonPath('algorithm', 'Ed25519')->json('keys');
+    $res = $this->postJson('/tools/verify', ['sha256' => $sha])->assertOk()->assertJsonPath('public_keys', $keys);
+    $seal = $res->json('seal');
+
+    expect(sodium_crypto_sign_verify_detached(base64_decode($seal['signature']), $seal['payload'], base64_decode($keys[$seal['version']])))->toBeTrue()
+        ->and(json_decode($seal['payload'], true))->toMatchArray(['code' => $data['code'], 'sha256' => $sha, 'v' => 1]);
+});
+
+test('an unfinished trace carries no seal', function () {
+    $code = $this->postJson('/tools/trace', tracePayload())->json('code');
+
+    $this->postJson('/tools/verify', ['code' => $code])->assertOk()->assertJsonPath('seal', null);
+});

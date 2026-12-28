@@ -1,7 +1,10 @@
 // Run: npm run test:doc-trace   (bundles with esbuild, runs on Node; no browser needed)
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { checkSeal } from '../../resources/js/lib/doc-trace/seal';
 import { readTraceMeta, writeTraceMeta } from '../../resources/js/lib/doc-trace/image-meta';
 import { bitsToCode, codeToBits, embedLuma, extractLuma } from '../../resources/js/lib/doc-trace/dct-watermark';
+import { embedPixels, readLuma } from '../../resources/js/lib/doc-trace/robust-watermark';
 import { fillFooter, fillLines, fillTemplate, layoutMarks, parseRange, styleForPage, DEFAULT_SETTINGS } from '../../resources/js/lib/doc-trace/template';
 
 // ── payload round trip and CRC rejection
@@ -78,5 +81,71 @@ const tight = layoutMarks(595, 842, 180, 30, { ...tile, gapX: 0.2, gapY: 0.5 }).
 assert.ok(tight > loose && loose > 3, `tight ${tight} > loose ${loose}`);
 assert.equal(layoutMarks(595, 842, 180, 30, { ...tile, layout: 'center' }).length, 1);
 assert.ok(layoutMarks(100, 100, 1, 1, { ...tile, gapX: 0, gapY: 0 }).length <= 1500, 'mark count is capped');
+
+
+// ── Ed25519 seal check (same algorithm and encodings as the PHP sodium signer)
+{
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64');
+    const payload = JSON.stringify({ v: 1, code: 'K7QZ2MNPA4', sha256: 'a'.repeat(64), pages: 1, issued: 1, issuer: null });
+    const seal = { payload, signature: sign(null, Buffer.from(payload), privateKey).toString('base64'), version: 1 };
+    const keys = { '1': raw };
+
+    const ok = await checkSeal(seal, keys, 'K7QZ2MNPA4', 'a'.repeat(64));
+    assert.deepEqual(ok, { signature: 'valid', fileMatches: true, codeMatches: true });
+    assert.equal((await checkSeal(seal, keys, 'K7QZ2MNPA4', 'b'.repeat(64))).fileMatches, false, 'a different file must not match the signed hash');
+    assert.equal((await checkSeal({ ...seal, payload: payload.replace('K7QZ', 'X7QZ') }, keys, 'X7QZ2MNPA4', null)).signature, 'invalid', 'edited payload');
+    assert.equal((await checkSeal(seal, { '1': generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64') }, 'K7QZ2MNPA4', null)).signature, 'invalid', 'wrong key');
+    assert.equal((await checkSeal(seal, {}, 'K7QZ2MNPA4', null)).signature, 'invalid', 'unknown key version');
+    assert.equal((await checkSeal(seal, keys, 'OTHERCODE1', null)).codeMatches, false, 'signature for a different record');
+}
+
+// ── resize-proof watermark: repeated shrinking and recompression, cropping, a quarter turn
+{
+    // bilinear resample of part of a picture, like a browser canvas does for small steps
+    const resample = (src: Float32Array, w: number, h: number, W2: number, H2: number, x0 = 0, y0 = 0, cw = w, ch = h) => {
+        const out = new Float32Array(W2 * H2);
+        for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) {
+            const sx = Math.max(0, Math.min(w - 1.001, x0 + ((x + 0.5) * cw) / W2 - 0.5));
+            const sy = Math.max(0, Math.min(h - 1.001, y0 + ((y + 0.5) * ch) / H2 - 0.5));
+            const [ix, iy] = [Math.floor(sx), Math.floor(sy)];
+            const [fx, fy] = [sx - ix, sy - iy];
+            const p = iy * w + ix;
+            out[y * W2 + x] = (src[p] * (1 - fx) + src[p + 1] * fx) * (1 - fy) + (src[p + w] * (1 - fx) + src[p + w + 1] * fx) * fy;
+        }
+        return out;
+    };
+    const [w, h] = [1024, 768];
+    const base = resample(photo, W, H, w, h);
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) data.fill(base[i], i * 4, i * 4 + 4);
+    const clean = Float32Array.from({ length: w * h }, (_, i) => data[i * 4]);
+    embedPixels({ data, width: w, height: h } as ImageData, 'K7QZ2MNPA4', 3);
+    const luma = Float32Array.from({ length: w * h }, (_, i) => data[i * 4]);
+
+    assert.equal(await readLuma(clean, w, h, true), null, 'unmarked picture must not decode, even in the thorough search');
+    assert.equal(await readLuma(luma, w, h), 'K7QZ2MNPA4', 'clean read');
+
+    let [cur, cw, ch] = [luma, w, h];
+    for (const [nw, nh] of [[900, 675], [780, 585], [820, 615], [760, 570]]) {
+        // the JPEG helper works on W x H pieces of whole blocks, so compress at that size's grid
+        cur = resample(cur, cw, ch, nw, nh);
+        [cw, ch] = [nw, nh];
+        for (let y = 0; y + H <= ch; y += H) for (let x = 0; x + W <= cw; x += W) {
+            const piece = new Float32Array(W * H);
+            for (let r = 0; r < H; r++) piece.set(cur.subarray((y + r) * cw + x, (y + r) * cw + x + W), r * W);
+            const j = jpegLuma(piece, 50);
+            for (let r = 0; r < H; r++) cur.set(j.subarray(r * W, (r + 1) * W), (y + r) * cw + x);
+        }
+    }
+    assert.equal(await readLuma(cur, cw, ch), 'K7QZ2MNPA4', 'survives four rounds of resizing and recompression');
+
+    const crop = resample(luma, w, h, 700, 525, 90, 70, 768, 576);
+    assert.equal(await readLuma(crop, 700, 525, true), 'K7QZ2MNPA4', 'survives a crop to three quarters');
+
+    const turned = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) turned[x * h + (h - 1 - y)] = luma[y * w + x];
+    assert.equal(await readLuma(turned, h, w), 'K7QZ2MNPA4', 'survives a quarter turn');
+}
 
 console.log('doc-trace self-check OK');

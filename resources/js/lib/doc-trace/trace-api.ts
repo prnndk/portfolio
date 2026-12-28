@@ -84,7 +84,9 @@ export interface VerifyResult {
     matched_by: 'sha256' | 'page_code' | 'code' | 'phash' | null;
     seal_valid: boolean;
     pages: number[];
-    public_key: string | null;
+    seal: null | { payload: string; signature: string; version: number };
+    /** Present on lookups; the page also receives the keys when it loads. */
+    public_keys?: Record<string, string>;
     trace: null | {
         code: string;
         kind: 'pdf' | 'image';

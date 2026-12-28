@@ -25,7 +25,7 @@ class DocumentTraceController extends Controller
             'page_codes' => $made['page_codes'],
             'verify_url' => route('verify.show', $made['trace']->code),
             'finalize_token' => $made['token'],
-            'public_key' => $this->traces->publicKey(),
+            'public_keys' => $this->traces->publicKeys(),
         ], 201);
     }
 
@@ -71,7 +71,7 @@ class DocumentTraceController extends Controller
         $result = $this->traces->lookup($input);
         $this->traces->logVerification($result, $request->ip());
 
-        return response()->json($this->traces->present($result) + ['public_key' => $this->traces->publicKey()]);
+        return response()->json($this->traces->present($result) + ['public_keys' => $this->traces->publicKeys()]);
     }
 
     /** Hands out the encrypted details only to someone who proves they know the passphrase. */
@@ -85,6 +85,12 @@ class DocumentTraceController extends Controller
         ]);
     }
 
+    /** The public half of the seal keys: anyone can check a seal against these without trusting this site's own check. */
+    public function keys(): JsonResponse
+    {
+        return response()->json(['algorithm' => 'Ed25519', 'encoding' => 'base64 raw 32-byte public key', 'current' => (int) config('doc-trace.key_version'), 'keys' => $this->traces->publicKeys()]);
+    }
+
     /** Landing page for the QR code printed on the document. */
     public function show(string $code): Response
     {
@@ -95,7 +101,7 @@ class DocumentTraceController extends Controller
 
         return Inertia::render('Public/Tools/Verify', [
             'initial' => $this->traces->present($result),
-            'publicKey' => $this->traces->publicKey(),
+            'publicKeys' => $this->traces->publicKeys(),
         ]);
     }
 

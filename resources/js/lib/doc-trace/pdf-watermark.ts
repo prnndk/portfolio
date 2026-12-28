@@ -1,9 +1,10 @@
 import { PDFDict, PDFDocument, type PDFFont, PDFName, type PDFPage, PDFString, degrees, rgb } from 'pdf-lib';
-import { embedImageData } from './dct-watermark';
 import { canEncode, embedFont, loadCanvasFont } from './fonts';
+import { geometry } from './geometry';
 import { type PlacedImage, paintOverlay } from './overlay-canvas';
 import { openPdf, renderPage } from './pdf-render';
 import { loadImage, qrPng } from './qr';
+import { overlayPng, pageMarker } from './robust-watermark';
 import { type ProtectSettings, type TextContext, fillFooter, fillLines, layoutMarks, resolveSize, styleForPage } from './template';
 
 export interface TraceInfo {
@@ -35,6 +36,8 @@ export interface BuildOptions {
     signatures?: SignaturePlacement[];
     customFont?: Uint8Array;
     onProgress?: (done: number, total: number) => void;
+    /** Called when the hidden mark would not outlast repeated compression on any tested page. */
+    onWeakMark?: () => void;
 }
 
 export const TRACE_MARK = 'GADING-TRACE';
@@ -44,27 +47,6 @@ const hex = (c: string) => {
 
     return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 };
-
-/** Maps the visible, upright page (origin bottom-left) onto the page's real user space, whatever its rotation and crop box. */
-function geometry(page: PDFPage) {
-    const { x: x0, y: y0, width: w, height: h } = page.getCropBox();
-    const R = (((page.getRotation().angle % 360) + 360) % 360) as 0 | 90 | 180 | 270;
-    const swap = R === 90 || R === 270;
-    const map = (vx: number, vy: number): [number, number] => {
-        switch (R) {
-            case 90:
-                return [x0 + (w - vy), y0 + vx];
-            case 180:
-                return [x0 + w - vx, y0 + h - vy];
-            case 270:
-                return [x0 + vy, y0 + h - vx];
-            default:
-                return [x0 + vx, y0 + vy];
-        }
-    };
-
-    return { VW: swap ? h : w, VH: swap ? w : h, R, map };
-}
 
 type Geo = ReturnType<typeof geometry>;
 
@@ -99,7 +81,7 @@ async function drawVisible(
     const { settings } = o;
     const style = styleForPage(settings, n, total);
 
-    if (style.enabled && fillLines(style.text, ctx).length) {
+    if (style.enabled && fillLines(style.text, ctx).some((l) => l.trim())) {
         const font = await embedFont(doc, style.font, o.customFont);
         const lines = fillLines(style.text, ctx).map((l) => printable(font, l));
         const size = resolveSize(style, g.VW, Math.max(...lines.map((l) => font.widthOfTextAtSize(l, 1))));
@@ -166,11 +148,12 @@ async function drawHiddenText(doc: PDFDocument, page: PDFPage, g: Geo, o: BuildO
     page.drawText(`${TRACE_MARK}:${o.trace.code}:${o.trace.pageCodes[n - 1]}`, { x, y, size: 4, font, opacity: 0, rotate: degrees(g.R) });
 }
 
-function writeInfo(doc: PDFDocument, o: BuildOptions) {
+/** Names the tool, and the record when there is one, so Verify still recognises an altered copy. */
+export function writeInfo(doc: PDFDocument, code?: string) {
     doc.setProducer('Gading Trace');
     doc.setCreator('Gading Trace');
     const info = doc.context.lookup(doc.context.trailerInfo.Info, PDFDict);
-    if (info && o.trace) info.set(PDFName.of('GadingTrace'), PDFString.of(o.trace.code));
+    if (info && code) info.set(PDFName.of('GadingTrace'), PDFString.of(code));
 }
 
 const canvasBlob = (c: HTMLCanvasElement, type: string, q: number) =>
@@ -181,6 +164,7 @@ async function flatten(o: BuildOptions, hidden: boolean, visible: boolean): Prom
     const src = await openPdf(o.file);
     const out = await PDFDocument.create();
     const total = src.numPages;
+    const marker = hidden && o.trace ? pageMarker(o.trace.code) : null;
     const qrBytes = o.trace && o.settings.qr ? await qrPng(o.trace.verifyUrl) : null;
     const qrImg = qrBytes ? await loadImage(qrBytes) : null;
     const sigImgs = new Map<string, ImageBitmap>();
@@ -218,24 +202,21 @@ async function flatten(o: BuildOptions, hidden: boolean, visible: boolean): Prom
             signatures,
         });
 
-        if (hidden && o.trace) {
-            const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            embedImageData(data, o.trace.code);
-            ctx.putImageData(data, 0, 0);
-        }
+        await marker?.mark(canvas);
 
         const jpg = await out.embedJpg(await (await canvasBlob(canvas, 'image/jpeg', 0.9)).arrayBuffer());
         const page = out.addPage([probe.width, probe.height]);
         page.drawImage(jpg, { x: 0, y: 0, width: probe.width, height: probe.height });
         o.onProgress?.(n, total);
     }
+    if (marker && !marker.durable()) o.onWeakMark?.();
 
     return out;
 }
 
 /**
  * Applies everything to a PDF: the visible layers (watermark, footer, QR, signatures) and, for registered documents,
- * the hidden ones (invisible text, metadata, and the pixel watermark when flattened).
+ * the hidden ones (invisible text, metadata, and the pixel watermark: burned in when flattened, otherwise laid over each page).
  */
 export async function buildProtectedPdf(o: BuildOptions): Promise<Uint8Array> {
     const visible = !o.trace || o.settings.mode !== 'hidden';
@@ -255,6 +236,10 @@ export async function buildProtectedPdf(o: BuildOptions): Promise<Uint8Array> {
     const pages = doc.getPages();
     const qr = !o.settings.flatten && visible && o.trace && o.settings.qr ? await doc.embedPng(await qrPng(o.trace.verifyUrl)) : null;
     const sigCache = new Map<string, Awaited<ReturnType<PDFDocument['embedPng']>>>();
+    const code = !o.settings.flatten && hidden ? o.trace?.code : undefined;
+    const marker = code ? pageMarker(code) : null;
+    const rendered = code ? await openPdf(o.file) : null;
+    const overlays = new Map<string, Awaited<ReturnType<PDFDocument['embedPng']>>>();
 
     for (let i = 0; i < pages.length; i++) {
         const page = pages[i];
@@ -262,12 +247,20 @@ export async function buildProtectedPdf(o: BuildOptions): Promise<Uint8Array> {
         if (!o.settings.flatten) {
             if (visible) await drawVisible(doc, page, g, o, i + 1, pages.length, qr);
             await drawSignatures(doc, page, g, o.signatures ?? [], i + 1, sigCache);
+            if (code && marker && rendered) {
+                const { strength } = await marker.mark(await renderPage(rendered, i + 1, 1200 / Math.max(g.VW, g.VH)));
+                const key = `${Math.round(g.VW)}x${Math.round(g.VH)}@${strength}`; // pages of one size share a picture
+                if (!overlays.has(key)) overlays.set(key, await doc.embedPng(await overlayPng(g.VW, g.VH, code, strength)));
+                const [x, y] = g.map(0, 0);
+                page.drawImage(overlays.get(key)!, { x, y, width: g.VW, height: g.VH, rotate: degrees(g.R) });
+            }
             o.onProgress?.(i + 1, pages.length);
         }
         if (hidden) await drawHiddenText(doc, page, g, o, i + 1);
     }
 
-    if (hidden) writeInfo(doc, o);
+    if (marker && !marker.durable()) o.onWeakMark?.();
+    if (hidden) writeInfo(doc, o.trace?.code);
 
     return doc.save();
 }

@@ -1,16 +1,19 @@
 import { Field, Panel, inputCls } from '@/components/doc-trace/fields';
 import { ToolShell } from '@/components/doc-trace/tool-shell';
+import { FilePreview } from '@/components/file-preview';
 import { Button } from '@/components/ui/button';
 import { type Details, decryptDetails, deriveKeys } from '@/lib/doc-trace/passphrase';
+import { type SealCheck, checkSeal } from '@/lib/doc-trace/seal';
 import { ApiError, type VerifyResult, revokeTrace, unlockDetails, verifyRequest } from '@/lib/doc-trace/trace-api';
 import { type Extracted, extractFromFile } from '@/lib/doc-trace/verify';
+import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import { BadgeCheck, CircleHelp, FileSearch, FileWarning, Loader2, LockKeyhole, ShieldAlert, ShieldX, Upload } from 'lucide-react';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'sonner';
 
-type Initial = Omit<VerifyResult, 'public_key'> | null;
+type Initial = VerifyResult | null;
 
 const STATUS = {
     authentic: {
@@ -29,7 +32,7 @@ const STATUS = {
         icon: FileWarning,
         tone: 'border-amber-500/40 bg-amber-500/5 text-amber-600 dark:text-amber-400',
         title: 'Traced, but not the original',
-        body: 'This is not the exact file that was issued, yet it carries the identifiers of the record below. It was edited, re-saved or re-exported.',
+        body: 'This is not the exact file that was issued, yet it carries the identifiers of the record below. It was edited, compressed, re-saved or re-exported.',
     },
     revoked: {
         icon: ShieldX,
@@ -47,10 +50,32 @@ const STATUS = {
 
 const MATCHED = { sha256: 'exact file hash', page_code: 'page code', code: 'document code', phash: 'perceptual (look-alike) hash' } as const;
 
+function SealLine({ result, check }: { result: VerifyResult; check: SealCheck | null }) {
+    if (!result.seal) return <>Not applicable to this file</>;
+    if (!check) return <>Checking the signature…</>;
+    const bad = 'font-medium text-red-600 dark:text-red-400';
+    if (check.signature === 'invalid' || !check.codeMatches) return <span className={bad}>Signature INVALID. Do not trust this record.</span>;
+    if (check.signature === 'unsupported') {
+        return <>This browser cannot check Ed25519, so only the server's answer is available: {result.seal_valid ? 'valid' : 'invalid'}.</>;
+    }
+    if (!result.seal_valid) return <span className={bad}>The server disagrees with your browser. Do not trust this record.</span>;
+    if (check.fileMatches === false) {
+        return <span className="font-medium text-amber-600 dark:text-amber-400">Signature valid, but it signed a different file than yours.</span>;
+    }
+
+    return (
+        <span className="font-medium text-emerald-600 dark:text-emerald-400">
+            Valid Ed25519 signature, checked in your browser
+            {check.fileMatches ? ' and it covers exactly this file.' : '. Drop the file to prove it is this one.'}
+        </span>
+    );
+}
+
 const dateFmt = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' });
 
-export default function Verify({ initial, publicKey }: { initial: Initial; publicKey: string | null }) {
+export default function Verify({ initial, publicKeys }: { initial: Initial; publicKeys: Record<string, string> }) {
     const [result, setResult] = useState<Initial>(initial);
+    const [file, setFile] = useState<File | null>(null);
     const [found, setFound] = useState<Extracted | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const [manual, setManual] = useState('');
@@ -58,6 +83,21 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
     const [details, setDetails] = useState<Details | null>(null);
     const [authKey, setAuthKey] = useState<string | null>(null);
     const [confirmRevoke, setConfirmRevoke] = useState(false);
+    const [sealCheck, setSealCheck] = useState<SealCheck | null>(null);
+
+    // The seal is verified here, with the public keys, not taken on the server's word.
+    useEffect(() => {
+        setSealCheck(null);
+        if (!result?.seal || !result.trace) return;
+        let alive = true;
+        checkSeal(result.seal, { ...publicKeys, ...result.public_keys }, result.trace.code, found?.sha256 ?? null).then(
+            (c) => alive && setSealCheck(c),
+        );
+
+        return () => {
+            alive = false;
+        };
+    }, [result, found, publicKeys]);
 
     const show = (r: Initial) => {
         setResult(r);
@@ -69,6 +109,8 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
     const onDrop = useCallback(async (accepted: File[]) => {
         const file = accepted[0];
         if (!file) return;
+        setFile(file);
+        setResult(null); // an old verdict must not sit next to a new file
         try {
             setBusy('Reading the file…');
             const x = await extractFromFile(file, (n, t) => setBusy(`Checking page ${n} of ${t}…`));
@@ -87,6 +129,7 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
         multiple: false,
         accept: { 'application/pdf': ['.pdf'], 'image/*': [] },
     });
+    useHandoff(onDrop);
 
     const lookup = async () => {
         const v = manual.trim().toUpperCase().replace(/\s/g, '');
@@ -94,6 +137,7 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
         const m = v.match(/([A-Z2-7]{10})(?:-([A-Z2-7]{8}))?$/) ?? v.match(/^([A-Z2-7]{8})$/);
         if (!m) return toast.error('Enter a 10-character document code or an 8-character page code.');
         setFound(null);
+        setFile(null);
         try {
             setBusy('Looking it up…');
             show(
@@ -166,6 +210,8 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
                         </div>
                     </div>
 
+                    {file && <FilePreview file={file} label="Checked file" />}
+
                     <Panel title="Or look up a code">
                         <Field label="Document code, page code or verify link">
                             <div className="flex gap-2">
@@ -187,14 +233,23 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
                         </p>
                     </Panel>
 
-                    {publicKey && (
+                    {Object.keys(publicKeys).length > 0 && (
                         <details className="rounded-2xl border border-border bg-card p-4 text-sm">
-                            <summary className="cursor-pointer font-medium">Seal public key (Ed25519)</summary>
+                            <summary className="cursor-pointer font-medium">Seal public keys (Ed25519)</summary>
                             <p className="mt-3 text-xs text-muted-foreground">
-                                Every sealed document is signed by this server with the matching private key, so the seal can be checked independently
-                                of this page.
+                                Every seal is signed with the private key kept on this server. Your browser checks each signature against the matching
+                                public key below, and anyone can do the same from{' '}
+                                <a href="/tools/keys" className="underline">
+                                    /tools/keys
+                                </a>
+                                .
                             </p>
-                            <p className="mt-2 font-mono text-xs break-all">{publicKey}</p>
+                            {Object.entries(publicKeys).map(([v, k]) => (
+                                <p key={v} className="mt-2 font-mono text-xs break-all">
+                                    <span className="text-muted-foreground">v{v} </span>
+                                    {k}
+                                </p>
+                            ))}
                         </details>
                     )}
                 </div>
@@ -249,8 +304,29 @@ export default function Verify({ initial, publicKey }: { initial: Initial; publi
                                                     <dd className="font-mono">{result.pages.join(', ')}</dd>
                                                 </>
                                             )}
+                                        {result.status === 'modified' && found && (
+                                            <>
+                                                <dt className="text-muted-foreground">Changes</dt>
+                                                <dd className="flex flex-col gap-1">
+                                                    {found.kind === 'pdf' && found.phashes.length !== trace.page_count && (
+                                                        <span className="font-medium text-amber-600 dark:text-amber-400">
+                                                            Issued with {trace.page_count} page{trace.page_count === 1 ? '' : 's'}, this file has{' '}
+                                                            {found.phashes.length}.
+                                                        </span>
+                                                    )}
+                                                    {found.unmarkedPages.length > 0 && (
+                                                        <span className="font-medium text-amber-600 dark:text-amber-400">
+                                                            No hidden mark on page {found.unmarkedPages.join(', ')}: replaced, added or badly damaged.
+                                                        </span>
+                                                    )}
+                                                    <span>The content may have been edited. Compare it with the original before you rely on it.</span>
+                                                </dd>
+                                            </>
+                                        )}
                                         <dt className="text-muted-foreground">Seal</dt>
-                                        <dd>{result.seal_valid ? 'Valid signature' : 'Not applicable to this file'}</dd>
+                                        <dd>
+                                            <SealLine result={result} check={sealCheck} />
+                                        </dd>
                                         {trace.revoked_at && (
                                             <>
                                                 <dt className="text-muted-foreground">Revoked</dt>
