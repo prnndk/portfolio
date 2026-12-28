@@ -136,8 +136,9 @@ RUN mkdir -p /var/www/storage/framework/{sessions,views,cache} \
        | xargs chmod 0750 2>/dev/null || true
 
 # nginx (other uid) must reach storage/app/public: traverse-only parents, readable public/
+# The find above leaves the bootstrap/cache dir itself root-owned; `artisan optimize` must write there at startup.
 RUN mkdir -p /var/www/storage/app/public \
-    && chown www-data:www-data /var/www/storage/app/public \
+    && chown www-data:www-data /var/www/storage/app/public /var/www/bootstrap/cache \
     && chmod 0711 /var/www/storage /var/www/storage/app \
     && chmod 0755 /var/www/storage/app/public
 
