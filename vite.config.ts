@@ -14,6 +14,10 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    // the SSR server image ships only the bundle, so every dependency is inlined into it
+    ssr: {
+        noExternal: true,
+    },
     esbuild: {
         jsx: 'automatic',
     },

@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REGISTRY_IMAGE="prnndk/portfolio-app"
+SSR_IMAGE="prnndk/portfolio-ssr"
 COMPOSE_DEV="docker compose -f docker-compose.yml"
 COMPOSE_PROD="docker compose -f docker-compose.deploy.yml"
 
@@ -162,9 +163,18 @@ deploy_build_push() {
       --label "built.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       .
 
+      info "Building SSR image..."
+      docker build \
+        --pull \
+        --provenance=false \
+        --target ssr \
+        --tag "${SSR_IMAGE}:latest" \
+        .
+
     info "Pushing image to registry..."
     docker push "${REGISTRY_IMAGE}:latest"
     docker push "${REGISTRY_IMAGE}:${GIT_SHA}"
+    docker push "${SSR_IMAGE}:latest"
     success "Image pushed: ${REGISTRY_IMAGE}:${GIT_SHA}"
 
     # Run production deploy after push
@@ -201,6 +211,14 @@ deploy_build_server() {
         --label "git.sha=${GIT_SHA}" \
         --label "built.at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         .
+
+        info "Building SSR image..."
+        docker build \
+          --pull \
+          --provenance=false \
+          --target ssr \
+          --tag "${SSR_IMAGE}:latest" \
+          .
     success "Image built: ${REGISTRY_IMAGE}:${GIT_SHA}"
 
     info "Stopping old app & nginx containers..."

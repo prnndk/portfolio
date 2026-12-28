@@ -22,6 +22,10 @@ services:
     container_name: portofolio-app
     restart: unless-stopped
     working_dir: /var/www
+    environment:
+      INERTIA_SSR_URL: http://ssr:13714
+      # the bundle is in the ssr container, not in this one
+      INERTIA_SSR_ENSURE_BUNDLE_EXISTS: 'false'
     depends_on:
       db:
         condition: service_healthy
@@ -65,6 +69,27 @@ services:
           memory: 512M
           pids: 100
     read_only: false # Laravel writes to storage & bootstrap/cache
+    networks:
+      - portofolio-network
+
+  # ── Inertia SSR (Node) ───────────────────────────────────────────────────
+  # Renders the React pages to HTML for crawlers. Internal only: no published port.
+  # If it is down, the app falls back to client-side rendering instead of failing.
+  ssr:
+    image: prnndk/portfolio-ssr:latest
+    container_name: portofolio-ssr
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+          pids: 50
     networks:
       - portofolio-network
 

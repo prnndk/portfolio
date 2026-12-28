@@ -13,10 +13,24 @@ RUN npm ci --ignore-scripts
 
 # Copy source and build
 COPY . .
-RUN npm run build
+RUN npm run build:ssr
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Stage 2 — PHP: production image
+# Stage 2 — Inertia SSR server (target: ssr). The bundle is self-contained, so
+# only node and the bundle are needed. Runs as the unprivileged `node` user.
+# ─────────────────────────────────────────────────────────────────────────────
+FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS ssr
+WORKDIR /app
+COPY --from=node-builder --chown=node:node /app/bootstrap/ssr ./bootstrap/ssr
+# declares the bundle as an ES module (otherwise node reparses it on every start)
+RUN echo '{"type":"module"}' > package.json
+ENV NODE_ENV=production
+USER node
+EXPOSE 13714
+CMD ["node", "bootstrap/ssr/ssr.js"]
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Stage 3 — PHP: production image (default target, keep this stage last)
 # ─────────────────────────────────────────────────────────────────────────────
 FROM php:8.4-fpm@sha256:cc7cdfe4da7d46f6e69ac653e3d3396590bf51d6d6731854d01449d0b32b704c
 

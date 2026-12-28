@@ -2,6 +2,9 @@
 .env
 .env.*
 !.env.example
+# the image is public: the local database holds accounts and sessions
+database/*.sqlite*
+.claude
 
 # ─── VCS ─────────────────────────────────────────────────────────────────────
 .git
