@@ -2,13 +2,16 @@
 import assert from 'node:assert/strict';
 import { PDFDocument, degrees } from 'pdf-lib';
 import { PermissionFlag, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { PAD, TILE, contextOf, groupBoxes, readTile, writeTile } from '../../resources/js/lib/ai/regions';
 import { fitToBytes } from '../../resources/js/lib/fit-image';
+import { formatTime, parseTime } from '../../resources/js/lib/media/time';
 import { cropRect, sheetLayout } from '../../resources/js/lib/pas-foto';
 import { type PageNumberOptions, addPageNumbers, pageLabel } from '../../resources/js/lib/pdf-page-numbers';
 import { freezePdf, isLocked, lockPdf, unlockPdf } from '../../resources/js/lib/pdf-password';
+import { type Crop, type Edits, NO_EDITS, adjustPixels, cropOnSource, cropTo, dragCorner, mirror, outputSize, turnRight } from '../../resources/js/lib/photo-edit';
 import { wifiPayload } from '../../resources/js/lib/qr-payload';
 import { findInPieces } from '../../resources/js/lib/redact-text';
-import { stripMetadata } from '../../resources/js/lib/strip-metadata';
+import { jpegOrientation, stripMetadata } from '../../resources/js/lib/strip-metadata';
 
 assert.equal(wifiPayload('Cafe; "5G"', 'a\\b:c,d', 'WPA', true), 'WIFI:T:WPA;S:Cafe\\; \\"5G\\";P:a\\\\b\\:c\\,d;H:true;;');
 assert.equal(wifiPayload('Open', 'ignored', 'nopass', false), 'WIFI:T:nopass;S:Open;;');
@@ -93,6 +96,8 @@ console.log('tools self-check OK');
         [0xff, 0xd9],
         bin('SECRETVIDEO'),
     );
+    assert.equal(jpegOrientation(jpeg), 6);
+    assert.equal(jpegOrientation(cat([0xff, 0xd8], icc, scan)), 1);
     const r = stripMetadata(jpeg)!;
     const text = Buffer.from(r.bytes).toString('latin1');
     assert.ok(!text.includes('SECRET'), 'no private bytes left');
@@ -191,3 +196,67 @@ console.log('tools self-check OK');
 }
 
 console.log('image, redaction and password self-check OK');
+
+// ── cutter times
+{
+    assert.equal(formatTime(75.25), '1:15.25');
+    assert.equal(formatTime(59.999), '1:00.00', 'rounding carries into the minute');
+    assert.equal(formatTime(3723.5), '1:02:03.50');
+    assert.equal(parseTime('1:02:03.5'), 3723.5);
+    assert.equal(parseTime('1:15,5'), 75.5);
+    for (const bad of ['', 'abc', '1:', '1:2:3:4', '-5']) assert.equal(parseTime(bad), null, bad);
+}
+
+// ── photo editor geometry
+{
+    const near = (a: Crop, b: Crop) => (['x', 'y', 'w', 'h'] as const).forEach((k) => assert.ok(Math.abs(a[k] - b[k]) < 1e-9, JSON.stringify([a, b])));
+    const start = { ...NO_EDITS, crop: { x: 0.1, y: 0.2, w: 0.3, h: 0.4 } };
+    near([0, 0, 0, 0].reduce((e) => turnRight(e), start as Edits).crop, start.crop);
+    near(turnRight(start).crop, { x: 0.4, y: 0.1, w: 0.4, h: 0.3 });
+    assert.deepEqual(outputSize(turnRight(NO_EDITS), 400, 300), { width: 300, height: 400 });
+    near(mirror(mirror(turnRight(start))).crop, turnRight(start).crop);
+    // a fixed shape holds in pixels and never leaves the picture, however far the corner is dragged
+    for (const [sx, sy] of [
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+        [-1, -1],
+    ] as const) {
+        for (const d of [-2, -0.1, 0.1, 2]) {
+            const c = dragCorner(cropTo(1, 1.5), sx, sy, d, d, 1, 1.5);
+            assert.ok(c.x > -1e-9 && c.y > -1e-9 && c.x + c.w < 1 + 1e-9 && c.y + c.h < 1 + 1e-9 && c.w > 0, JSON.stringify(c));
+            assert.ok(Math.abs((c.w * 1.5) / c.h - 1) < 1e-9, 'shape kept');
+        }
+    }
+    // what is cropped on the turned, flipped view must be the same pixels on the original
+    near(cropOnSource({ x: 0, y: 0, w: 1, h: 0.5 }, 1, false, false), { x: 0, y: 0, w: 0.5, h: 1 });
+    near(cropOnSource({ x: 0, y: 0, w: 1, h: 0.5 }, 3, false, false), { x: 0.5, y: 0, w: 0.5, h: 1 });
+    near(cropOnSource({ x: 0, y: 0, w: 0.3, h: 0.2 }, 0, true, true), { x: 0.7, y: 0.8, w: 0.3, h: 0.2 });
+    const px = new Uint8ClampedArray([200, 100, 50, 77]);
+    adjustPixels(px, { ...NO_EDITS, saturation: -100 });
+    assert.ok(px[0] === px[1] && px[1] === px[2] && px[3] === 77, 'grey, transparency untouched');
+}
+
+// ── AI regions: joined marks, context inside the picture, tiles that line up
+{
+    assert.equal(
+        groupBoxes([
+            { x: 0, y: 0, w: 10, h: 10 },
+            { x: 30, y: 0, w: 10, h: 10 },
+            { x: 5, y: 0, w: 30, h: 10 },
+        ]).length,
+        1,
+        'a mark that links two others joins all three',
+    );
+    assert.deepEqual(contextOf({ x: 900, y: 700, w: 50, h: 50 }, 1000, 800), { x: 488, y: 288, w: 512, h: 512 });
+    assert.deepEqual(contextOf({ x: 5, y: 5, w: 50, h: 50 }, 300, 200), { x: 0, y: 0, w: 300, h: 200 });
+    const rgba = new Uint8ClampedArray(4 * 4 * 4).map((_, i) => (i % 4 === 0 ? (i / 4) * 10 : 255));
+    const tile = readTile(rgba, 4, 4, 0, 0);
+    const n = TILE + 2 * PAD;
+    assert.ok(Math.abs(tile[PAD * n + PAD + 1] * 255 - 10) < 1e-3 && tile[0] === 0 && Math.abs(tile[n * n - 1] * 255 - 150) < 1e-3);
+    const big = new Float32Array(3 * (n * 4) ** 2);
+    big[PAD * 4 * n * 4 + PAD * 4] = 1; // first visible pixel, red
+    assert.equal(writeTile(big, 4)[0], 255);
+    assert.equal(writeTile(big, 2)[0], 64);
+    assert.equal(writeTile(big, 1).length, TILE * TILE * 4);
+}

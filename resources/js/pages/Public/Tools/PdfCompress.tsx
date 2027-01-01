@@ -1,12 +1,13 @@
 'use client';
 
+import { Check as CheckField } from '@/components/doc-trace/fields';
 import { FilePreview } from '@/components/file-preview';
 import { Seo } from '@/components/seo';
 import { SendTo } from '@/components/tool-send';
 import { Button } from '@/components/ui/button';
 import GuestLayout from '@/layouts/guest-layout';
 import type { CompressionLevel } from '@/lib/pdf-utils';
-import { compressPdf, downloadBlob, formatFileSize } from '@/lib/pdf-utils';
+import { compressPdf, downloadBlob, formatFileSize, shrinkPdfImages } from '@/lib/pdf-utils';
 import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import { Link } from '@inertiajs/react';
@@ -25,6 +26,7 @@ export default function PdfCompress() {
     const [isProcessing, setIsProcessing] = useState(false);
     const [compressionLevel, setCompressionLevel] = useState<CompressionLevel>('medium');
     const [progress, setProgress] = useState(0);
+    const [flatten, setFlatten] = useState(false);
 
     // both previews turn pages together
     const [page, setPage] = useState(1);
@@ -56,7 +58,9 @@ export default function PdfCompress() {
         setProgress(0);
 
         try {
-            const data = await compressPdf(file, compressionLevel, (p) => setProgress(p));
+            const made = await (flatten ? compressPdf : shrinkPdfImages)(file, compressionLevel, setProgress);
+            // never hand out a file that got bigger
+            const data = made.length < file.size ? made : new Uint8Array(await file.arrayBuffer());
             setCompressedData(data);
             setCompressedSize(data.length);
 
@@ -64,10 +68,11 @@ export default function PdfCompress() {
             if (savings > 0) {
                 toast.success(`Compressed! Saved ${formatFileSize(savings)} (${((savings / originalSize) * 100).toFixed(1)}%)`);
             } else {
-                toast.info('PDF is already optimized. Output may be similar or slightly larger.');
+                toast.info('This PDF cannot be made smaller this way, so it stays as it was.');
             }
         } catch (err) {
-            toast.error('Failed to compress PDF.');
+            const locked = /encrypted/i.test((err as Error)?.message);
+            toast.error(locked ? 'This PDF is locked. Remove its password with the PDF Password tool first.' : 'Failed to compress PDF.');
             console.error(err);
         } finally {
             setIsProcessing(false);
@@ -96,20 +101,19 @@ export default function PdfCompress() {
         <GuestLayout>
             <Seo
                 title="Free PDF Compressor – Reduce PDF File Size Online (No Upload)"
-                description="Reduce PDF file size by removing metadata and optimizing document structure. Keep quality while shrinking file size. 100% free, private — all processing happens locally in your browser."
+                description="Reduce PDF file size by shrinking the photos inside it. Text stays sharp and searchable. 100% free, private — all processing happens locally in your browser."
                 url="/tools/pdf-compress"
                 jsonLd={[
                     {
                         '@context': 'https://schema.org',
                         '@type': 'WebApplication',
                         name: 'PDF Compressor',
-                        description:
-                            'Reduce PDF file size by removing metadata and optimizing document structure — all processing happens locally in your browser.',
+                        description: 'Reduce PDF file size by shrinking the photos inside it — all processing happens locally in your browser.',
                         url: 'https://aryagading.com/tools/pdf-compress',
                         applicationCategory: 'BusinessApplication',
                         operatingSystem: 'Any (Browser-based)',
                         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
-                        featureList: 'PDF compression, Metadata removal, File size reduction, Quality preservation',
+                        featureList: 'PDF compression, File size reduction, Text stays searchable',
                         browserRequirements: 'Requires a modern web browser with JavaScript enabled',
                     },
                     {
@@ -199,7 +203,7 @@ export default function PdfCompress() {
                                     </div>
                                     <h3 className="font-medium">Smart Compression</h3>
                                     <p className="mt-1 text-sm text-muted-foreground">
-                                        Re-renders pages as optimized images for dramatic size reduction.
+                                        Makes the photos inside your PDF smaller. Text stays sharp and searchable.
                                     </p>
                                 </div>
                                 <div className="rounded-xl border border-border bg-card p-6">
@@ -264,6 +268,11 @@ export default function PdfCompress() {
                                                     </button>
                                                 ))}
                                             </div>
+                                            <div className="text-left">
+                                                <CheckField checked={flatten} onChange={setFlatten} disabled={isProcessing}>
+                                                    Turn pages into pictures. Smaller for scans, but text can no longer be selected or searched.
+                                                </CheckField>
+                                            </div>
                                         </div>
                                     )}
 
@@ -317,19 +326,21 @@ export default function PdfCompress() {
                                                     </span>
                                                 ) : (
                                                     <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-600 dark:text-amber-400">
-                                                        PDF is already well-optimized
+                                                        Not smaller, original kept
                                                     </span>
                                                 )}
                                             </div>
 
                                             <div className="flex justify-center gap-3">
-                                                <Button variant="outline" onClick={handleCompress} disabled={isProcessing}>
-                                                    {isProcessing ? (
-                                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                                    ) : (
-                                                        <FileDown className="mr-2 h-4 w-4" />
-                                                    )}
-                                                    Re-compress
+                                                <Button
+                                                    variant="outline"
+                                                    onClick={() => {
+                                                        setCompressedSize(null);
+                                                        setCompressedData(null);
+                                                    }}
+                                                >
+                                                    <FileDown className="mr-2 h-4 w-4" />
+                                                    Change settings
                                                 </Button>
                                                 <Button onClick={handleDownload}>
                                                     <Download className="mr-2 h-4 w-4" />

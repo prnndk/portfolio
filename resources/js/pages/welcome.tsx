@@ -54,6 +54,15 @@ const tools = [
     { label: 'HEIC → JPG', href: '/tools/heic-to-jpg' },
     { label: 'Pas foto', href: '/tools/pas-foto' },
     { label: 'Remove metadata', href: '/tools/remove-photo-metadata' },
+    { label: 'Photo editor', href: '/tools/photo-editor' },
+    { label: 'Enhance photo', href: '/tools/image-enhancer' },
+    { label: 'Photo healing', href: '/tools/photo-healing' },
+    { label: 'Video → MP4 / MP3', href: '/tools/video-converter' },
+    { label: 'Cut MP3 / MP4', href: '/tools/mp3-mp4-cutter' },
+    { label: 'PDF watermark', href: '/tools/watermark' },
+    { label: 'Image watermark', href: '/tools/image-watermark' },
+    { label: 'Sign PDF', href: '/tools/pdf-sign' },
+    { label: 'Verify document', href: '/tools/verify' },
 ];
 
 // Bento rhythm for the 12-column work grid

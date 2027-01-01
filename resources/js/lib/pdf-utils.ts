@@ -1,8 +1,10 @@
 // PDF Utilities - Client-side PDF processing helpers
 import type { PdfFile, PdfPage } from '@/types/pdf-tools';
-import { PDFDocument, degrees } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, degrees } from 'pdf-lib';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { canvasBlob } from './image-io';
+import { jpegOrientation } from './strip-metadata';
 
 // Set up PDF.js worker using the bundled file (avoids CDN 404 issues)
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
@@ -293,6 +295,76 @@ export async function compressPdf(file: File, level: CompressionLevel = 'medium'
     return newPdf.save({ useObjectStreams: true });
 }
 
+const MAX_SIDE: Record<CompressionLevel, number> = { low: 2400, medium: 1700, high: 1100 };
+
+/** Makes the photos inside a PDF smaller and leaves text, links and drawings as they are. */
+export async function shrinkPdfImages(file: File, level: CompressionLevel, onProgress?: (progress: number) => void): Promise<Uint8Array> {
+    const pdf = await PDFDocument.load(await file.arrayBuffer(), { updateMetadata: false });
+    const { context } = pdf;
+    const objects = context.enumerateIndirectObjects();
+    for (const [i, [ref, object]] of objects.entries()) {
+        onProgress?.(i / objects.length);
+        if (!(object instanceof PDFRawStream) || object.dict.get(PDFName.of('Subtype')) !== PDFName.of('Image')) continue;
+        const read = (key: string) => object.dict.lookup(PDFName.of(key));
+        const filter = read('Filter');
+        const only = filter instanceof PDFArray && filter.size() === 1 ? filter.lookup(0) : filter;
+        const space = read('ColorSpace');
+        const profile = space instanceof PDFArray && space.lookup(0) === PDFName.of('ICCBased') ? space.lookup(1) : null;
+        const channels = profile instanceof PDFRawStream ? profile.dict.lookup(PDFName.of('N')) : null;
+        const plain =
+            space === PDFName.of('DeviceRGB') ||
+            space === PDFName.of('DeviceGray') ||
+            (channels instanceof PDFNumber && [1, 3].includes(channels.asNumber()));
+        // print colours and colour masks would come out wrong, so those pictures stay untouched
+        if (only !== PDFName.of('DCTDecode') || !plain || read('Decode') || read('Mask') instanceof PDFArray) continue;
+
+        const photo = await createImageBitmap(new Blob([object.contents as BlobPart], { type: 'image/jpeg' }), { imageOrientation: 'none' }).catch(
+            () => null,
+        );
+        if (!photo) continue;
+        const width = read('Width');
+        // a browser that turned the picture anyway would break the page
+        const upright = width instanceof PDFNumber && width.asNumber() === photo.width;
+        const k = Math.min(1, MAX_SIDE[level] / Math.max(photo.width, photo.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(photo.width * k));
+        canvas.height = Math.max(1, Math.round(photo.height * k));
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(photo, 0, 0, canvas.width, canvas.height);
+        photo.close();
+        const jpeg = new Uint8Array(await (await canvasBlob(canvas, 'image/jpeg', COMPRESSION_PRESETS[level].quality)).arrayBuffer());
+        if (!upright || jpeg.length >= object.contents.length) continue;
+        const dict = PDFDict.fromMapWithContext(new Map(object.dict.entries()), context);
+        dict.set(PDFName.of('Width'), PDFNumber.of(canvas.width));
+        dict.set(PDFName.of('Height'), PDFNumber.of(canvas.height));
+        dict.set(PDFName.of('ColorSpace'), PDFName.of('DeviceRGB'));
+        dict.set(PDFName.of('Filter'), PDFName.of('DCTDecode'));
+        dict.delete(PDFName.of('DecodeParms'));
+        context.assign(ref, PDFRawStream.of(dict, jpeg));
+    }
+
+    return pdf.save({ useObjectStreams: true });
+}
+
+/** A PDF can only hold PNG and JPG, and ignores the rotation flag of phone photos. Other pictures are drawn again, upright. */
+async function pdfReadyImage(file: File): Promise<{ bytes: ArrayBuffer; png: boolean }> {
+    const bytes = await file.arrayBuffer();
+    const png = file.type === 'image/png';
+    if (png || (file.type === 'image/jpeg' && jpegOrientation(new Uint8Array(bytes)) === 1)) return { bytes, png };
+    const photo = await createImageBitmap(file);
+    const canvas = document.createElement('canvas');
+    canvas.width = photo.width;
+    canvas.height = photo.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#fff'; // JPG has no transparency
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(photo, 0, 0);
+    photo.close();
+
+    return { bytes: await (await canvasBlob(canvas, 'image/jpeg', 0.95)).arrayBuffer(), png: false };
+}
+
 /**
  * Render all PDF pages to images
  */
@@ -349,14 +421,8 @@ export async function imagesToPdf(
     const pdfDoc = await PDFDocument.create();
 
     for (const img of images) {
-        const arrayBuffer = await readFileAsArrayBuffer(img.file);
-        let embeddedImage;
-
-        if (img.file.type === 'image/png') {
-            embeddedImage = await pdfDoc.embedPng(arrayBuffer);
-        } else {
-            embeddedImage = await pdfDoc.embedJpg(arrayBuffer);
-        }
+        const { bytes, png } = await pdfReadyImage(img.file);
+        const embeddedImage = png ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
 
         let pw = pageWidth;
         let ph = pageHeight;

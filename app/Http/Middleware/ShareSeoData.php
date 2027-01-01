@@ -19,7 +19,7 @@ class ShareSeoData
         'pdf-merge' => ['Merge PDF Files Online — Free & Private', 'Combine multiple PDF files into a single document in your browser. Drag to reorder before merging. Files never leave your device.'],
         'pdf-split' => ['Split PDF Online — Extract Pages Free', 'Extract selected pages or split a PDF into separate files in your browser. No upload, no sign-up, no watermark.'],
         'pdf-to-images' => ['PDF to JPG / PNG Converter — Free & Private', 'Turn every PDF page into a high-quality JPG or PNG image in your browser. Download single pages or everything as a ZIP.'],
-        'pdf-compress' => ['Compress PDF Online — Free & Private', 'Reduce PDF file size in your browser by stripping metadata and optimizing structure. Files never leave your device.'],
+        'pdf-compress' => ['Compress PDF Online — Free & Private', 'Reduce PDF file size in your browser by shrinking the photos inside it. Text stays searchable, and files never leave your device.'],
         'pdf-rotate' => ['Rotate PDF Pages Online — Free & Private', 'Rotate single pages or a whole PDF by 90°, 180° or 270° with instant preview. Runs in your browser, no upload.'],
         'pdf-organize' => ['Reorder & Delete PDF Pages Online — Free', 'Rearrange PDF pages by drag and drop and delete the ones you do not need. Runs in your browser, no upload, no sign-up.'],
         'pdf-page-numbers' => ['Add Page Numbers to PDF — Free & Private', 'Number the pages of a PDF in your browser. Choose the position, format, size and first page. Text stays selectable, files never leave your device.'],
@@ -31,6 +31,11 @@ class ShareSeoData
         'heic-to-jpg' => ['HEIC to JPG Converter — Free & Private', 'Convert iPhone HEIC and HEIF photos to JPG in your browser, many at once. No upload, no sign-up, no watermark.'],
         'pas-foto' => ['Pas Foto Online 2x3, 3x4, 4x6 — Gratis', 'Make a pas foto in 2x3, 3x4 or 4x6 cm and a print sheet for 4R or A4 paper in your browser. Crop, zoom and download. Your photo is never uploaded.'],
         'remove-photo-metadata' => ['Remove EXIF & GPS from Photos — Free, No Upload', 'Delete GPS location, camera model, dates and other hidden data from JPG, PNG, WebP and HEIC photos in your browser, without losing picture quality.'],
+        'photo-editor' => ['Free Online Photo Editor — Crop, Adjust, Add Text', 'Crop, rotate and resize a photo, adjust brightness, contrast and colour, and add text in your browser. No upload, no sign-up, no watermark.'],
+        'image-enhancer' => ['AI Image Enhancer & Enlarger — Free, No Upload', 'Sharpen a photo, remove noise and JPG artifacts, and enlarge it 2x or 4x with AI that runs in your browser. No upload, no sign-up, no watermark.'],
+        'photo-healing' => ['Remove Objects & Scratches from Photos — Free, No Upload', 'Brush over a scratch, spot or unwanted object and AI fills in the background. Runs in your browser, no upload, no sign-up, no watermark.'],
+        'video-converter' => ['Video to MP4 or MP3 Converter — Free, No Upload', 'Convert MOV, WebM, MKV and other videos to MP4, or save the sound as MP3. Runs in your browser, no upload, no sign-up.'],
+        'mp3-mp4-cutter' => ['Cut MP3 & MP4 Online — Free, No Upload', 'Trim a song or video to the part you need. Cut MP3 without quality loss, cut MP4 exactly or instantly. Runs in your browser, no upload.'],
         'watermark' => ['Watermark PDF Online — Traceable Copies', 'Add a text watermark and copyright footer to a PDF, with a different mark per page and a hidden trace that links a leaked copy back to its recipient.'],
         'image-watermark' => ['Watermark Images Online — Invisible Trace Code', 'Watermark photos and scans, and hide an invisible code in the pixels so a leaked copy can be traced. Processed in your browser.'],
         'pdf-sign' => ['Sign PDF Online — Free, No Upload', 'Place a drawn or PNG signature anywhere on a PDF, with an optional integrity seal and QR code. The file stays on your device.'],
@@ -232,7 +237,7 @@ class ShareSeoData
         }
 
         // Individual tool pages
-        if (preg_match('#^tools/([a-z-]+)$#', $path, $matches) && isset(self::TOOLS[$matches[1]])) {
+        if (preg_match('#^tools/([a-z0-9-]+)$#', $path, $matches) && isset(self::TOOLS[$matches[1]])) {
             [$title, $description] = self::TOOLS[$matches[1]];
 
             return [

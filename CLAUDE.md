@@ -58,6 +58,8 @@ Core domain models (`app/Models/`): `Project`, `Post` (blog), `Activity`, `Journ
 ### Tools section
 `/tools/*` routes (image-compress, jpg-to-pdf, pdf-merge, pdf-split, pdf-to-images, pdf-compress, pdf-rotate) are client-side utilities using `pdf-lib`, `pdfjs-dist`, `jszip`, and `heic2any` — processing happens in the browser, not on the server.
 
+AI tools (image-enhancer, photo-healing) and media tools (video-converter, mp3-mp4-cutter) run in `lib/ai/ai.worker.ts` and `lib/media/media.worker.ts`. Start workers only through `lib/worker-client.ts`: the page CSP forbids WebAssembly, and only a worker loaded by URL from `/build/assets` escapes it. Models and their licenses are in `resources/models/`. A new tool is registered in `routes/web.php`, `ToolsController`, `ShareSeoData::TOOLS`, `lib/tool-items.ts`, `lib/tool-handoff.ts`, `Tools/Index.tsx` and `welcome.tsx`.
+
 ## Conventions
 
 - Prettier config enforces `printWidth: 150`, `tabWidth: 4`, single quotes, and auto-sorted imports (`prettier-plugin-organize-imports`) plus sorted Tailwind classes (`prettier-plugin-tailwindcss`, aware of `clsx`/`cn`).

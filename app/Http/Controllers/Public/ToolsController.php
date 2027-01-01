@@ -99,6 +99,31 @@ class ToolsController extends Controller
         return Inertia::render('Public/Tools/RemoveMetadata');
     }
 
+    public function photoEditor(): Response
+    {
+        return Inertia::render('Public/Tools/PhotoEditor');
+    }
+
+    public function imageEnhancer(): Response
+    {
+        return Inertia::render('Public/Tools/ImageEnhancer');
+    }
+
+    public function photoHealing(): Response
+    {
+        return Inertia::render('Public/Tools/PhotoHealing');
+    }
+
+    public function videoConverter(): Response
+    {
+        return Inertia::render('Public/Tools/VideoConverter');
+    }
+
+    public function mediaCutter(): Response
+    {
+        return Inertia::render('Public/Tools/MediaCutter');
+    }
+
     public function watermark(): Response
     {
         return Inertia::render('Public/Tools/Watermark');

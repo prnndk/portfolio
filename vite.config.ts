@@ -18,6 +18,10 @@ export default defineConfig({
     ssr: {
         noExternal: true,
     },
+    // the AI and media workers load parts of their libraries on demand, which only module workers can
+    worker: {
+        format: 'es',
+    },
     esbuild: {
         jsx: 'automatic',
     },

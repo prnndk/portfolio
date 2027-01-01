@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { Tool } from '@/types/image-compressor';
 import { Link } from '@inertiajs/react';
 import { motion } from 'framer-motion';
-import { ArrowRight, FileText, ImageIcon, Palette, Scissors, Sparkles, Wand2, Zap } from 'lucide-react';
+import { ArrowRight, FileText, Film, ImageIcon, Palette, Scissors, Sparkles, Wand2, Zap } from 'lucide-react';
 
 // Available tools list
 const tools: Tool[] = [
@@ -60,7 +60,7 @@ const tools: Tool[] = [
     {
         id: 'pdf-compress',
         name: 'PDF Compress',
-        description: 'Reduce PDF file size by removing metadata and optimizing the document structure.',
+        description: 'Reduce PDF file size by shrinking the photos inside it. Text stays searchable.',
         icon: 'FileDown',
         href: '/tools/pdf-compress',
         category: 'pdf',
@@ -203,6 +203,51 @@ const tools: Tool[] = [
         category: 'utility',
         isNew: true,
     },
+    {
+        id: 'photo-editor',
+        name: 'Photo Editor',
+        description: 'Crop, turn and resize a photo, adjust its colours and add text.',
+        icon: 'SlidersHorizontal',
+        href: '/tools/photo-editor',
+        category: 'image',
+        isNew: true,
+    },
+    {
+        id: 'image-enhancer',
+        name: 'Image Enhancer',
+        description: 'Sharpen a photo, remove noise and enlarge it 2x or 4x with AI in your browser.',
+        icon: 'Sparkles',
+        href: '/tools/image-enhancer',
+        category: 'image',
+        isNew: true,
+    },
+    {
+        id: 'photo-healing',
+        name: 'Photo Healing',
+        description: 'Brush over scratches, spots or unwanted objects and AI fills in the background.',
+        icon: 'WandSparkles',
+        href: '/tools/photo-healing',
+        category: 'image',
+        isNew: true,
+    },
+    {
+        id: 'video-converter',
+        name: 'Video Converter',
+        description: 'Turn MOV, WebM or MKV into MP4, or save the sound of a video as MP3.',
+        icon: 'FileVideo',
+        href: '/tools/video-converter',
+        category: 'media',
+        isNew: true,
+    },
+    {
+        id: 'mp3-mp4-cutter',
+        name: 'MP3 & MP4 Cutter',
+        description: 'Keep only the part of a song or video you need. MP3 is cut without quality loss.',
+        icon: 'Scissors',
+        href: '/tools/mp3-mp4-cutter',
+        category: 'media',
+        isNew: true,
+    },
 ];
 
 const categoryColors: Record<string, string> = {
@@ -210,6 +255,7 @@ const categoryColors: Record<string, string> = {
     text: 'from-purple-500/20 to-pink-500/20 dark:from-purple-900/30 dark:to-pink-900/30',
     utility: 'from-green-500/20 to-emerald-500/20 dark:from-green-900/30 dark:to-emerald-900/30',
     converter: 'from-orange-500/20 to-amber-500/20 dark:from-orange-900/30 dark:to-amber-900/30',
+    media: 'from-violet-500/20 to-indigo-500/20 dark:from-violet-900/30 dark:to-indigo-900/30',
     pdf: 'from-red-500/20 to-rose-500/20 dark:from-red-900/30 dark:to-rose-900/30',
 };
 
@@ -218,6 +264,7 @@ const categoryIcons: Record<string, React.ElementType> = {
     text: FileText,
     utility: Wand2,
     converter: Scissors,
+    media: Film,
     pdf: FileText,
 };
 

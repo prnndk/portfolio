@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { useImageCompression } from '@/hooks/use-image-compression';
 import GuestLayout from '@/layouts/guest-layout';
-import { downloadAllAsZip, downloadImage, formatFileSize, getFileExtension, getOutputMimeType } from '@/lib/image-compression';
+import { compressedName, downloadAllAsZip, downloadImage, formatFileSize } from '@/lib/image-compression';
 import { useHandoff } from '@/lib/tool-handoff';
 import { cn } from '@/lib/utils';
 import { CompressedImage, CropData, OutputFormat } from '@/types/image-compressor';
@@ -419,7 +419,7 @@ export default function ImageCompressor() {
     const handleDownloadAll = async () => {
         const completedImages = images.filter((img) => img.status === 'completed');
         if (completedImages.length > 0) {
-            await downloadAllAsZip(completedImages, outputFormat);
+            await downloadAllAsZip(completedImages);
         }
     };
 
@@ -599,7 +599,7 @@ export default function ImageCompressor() {
                                             onEdit={() => setEditingImage(image)}
                                             onPreview={() => setPreviewingImage(image)}
                                             onCompress={() => compressSingleImage(image.id)}
-                                            onDownload={() => downloadImage(image, outputFormat)}
+                                            onDownload={() => downloadImage(image)}
                                         />
                                     ))}
                                 </div>
@@ -613,15 +613,7 @@ export default function ImageCompressor() {
                                     inputSize={done.reduce((s, i) => s + i.originalSize, 0)}
                                     output={{ label: 'Compressed', size: done.reduce((s, i) => s + i.compressedSize, 0) }}
                                     getFiles={() =>
-                                        done.map((i) => {
-                                            const type = getOutputMimeType(outputFormat, i.originalFile.type);
-
-                                            return new File(
-                                                [i.compressedBlob!],
-                                                `${i.originalFile.name.replace(/\.[^/.]+$/, '')}_compressed.${getFileExtension(type)}`,
-                                                { type },
-                                            );
-                                        })
+                                        done.map((i) => new File([i.compressedBlob!], compressedName(i), { type: i.compressedBlob!.type }))
                                     }
                                 />
                             )}
@@ -669,7 +661,7 @@ export default function ImageCompressor() {
                 image={previewingImage}
                 isOpen={!!previewingImage}
                 onClose={() => setPreviewingImage(null)}
-                onDownload={previewingImage ? () => downloadImage(previewingImage, outputFormat) : undefined}
+                onDownload={previewingImage ? () => downloadImage(previewingImage) : undefined}
             />
         </GuestLayout>
     );

@@ -52,7 +52,7 @@ export interface Tool {
     description: string;
     icon: string;
     href: string;
-    category: 'image' | 'text' | 'utility' | 'converter' | 'pdf';
+    category: 'image' | 'text' | 'utility' | 'converter' | 'media' | 'pdf';
     isNew?: boolean;
     isFeatured?: boolean;
 }

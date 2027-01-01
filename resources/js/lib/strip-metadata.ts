@@ -47,6 +47,16 @@ function readTiff(t: Uint8Array): { orientation: number; found: string[] } {
 /** EXIF holding nothing but the rotation flag, without which a phone photo would turn sideways. */
 const orientationTiff = (o: number) => new Uint8Array([0x49, 0x49, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, o, 0, 0, 0, 0, 0, 0, 0]);
 
+/** Rotation flag of a JPEG, 1 (upright) when it has none. */
+export function jpegOrientation(b: Uint8Array): number {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    for (let p = 2; p + 10 < b.length && b[p] === 0xff && b[p + 1] !== 0xda; p += 2 + dv.getUint16(p + 2)) {
+        if (b[p + 1] === 0xe1 && ascii(b, p + 4, 5) === 'Exif\0') return readTiff(b.subarray(p + 10, p + 2 + dv.getUint16(p + 2))).orientation;
+    }
+
+    return 1;
+}
+
 function stripJpeg(b: Uint8Array): Stripped {
     const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
     const kept: Uint8Array[] = [];

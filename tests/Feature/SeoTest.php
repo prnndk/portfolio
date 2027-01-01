@@ -42,6 +42,11 @@ it('serves the new tool pages with their own title', function (string $path, str
     ['/tools/heic-to-jpg', 'HEIC to JPG Converter'],
     ['/tools/pas-foto', 'Pas Foto Online 2x3, 3x4, 4x6'],
     ['/tools/remove-photo-metadata', 'Remove EXIF &amp; GPS from Photos'],
+    ['/tools/photo-editor', 'Free Online Photo Editor'],
+    ['/tools/image-enhancer', 'AI Image Enhancer &amp; Enlarger'],
+    ['/tools/photo-healing', 'Remove Objects &amp; Scratches'],
+    ['/tools/video-converter', 'Video to MP4 or MP3'],
+    ['/tools/mp3-mp4-cutter', 'Cut MP3 &amp; MP4 Online'],
 ]);
 
 it('names one canonical url whatever host or scheme was requested', function () {

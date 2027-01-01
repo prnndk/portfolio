@@ -201,7 +201,7 @@ export async function compressImage(
             compressedBlob: blob,
             compressedSize: blob.size,
             compressedPreview,
-            compressionRatio: Math.max(0, compressionRatio),
+            compressionRatio,
             status: 'completed',
         };
     } catch (error) {
@@ -234,13 +234,14 @@ export async function processImages(
     return results;
 }
 
-export function downloadImage(image: CompressedImage, format: OutputFormat): void {
+/** Named after what the file really is: the chosen format may have changed since, and Safari cannot write WebP. */
+export const compressedName = (image: CompressedImage) =>
+    `${image.originalFile.name.replace(/\.[^/.]+$/, '')}_compressed.${getFileExtension(image.compressedBlob!.type)}`;
+
+export function downloadImage(image: CompressedImage): void {
     if (!image.compressedBlob) return;
 
-    const mimeType = getOutputMimeType(format, image.originalFile.type);
-    const extension = getFileExtension(mimeType);
-    const originalName = image.originalFile.name.replace(/\.[^/.]+$/, '');
-    const fileName = `${originalName}_compressed.${extension}`;
+    const fileName = compressedName(image);
 
     const url = URL.createObjectURL(image.compressedBlob);
     const link = document.createElement('a');
@@ -252,12 +253,12 @@ export function downloadImage(image: CompressedImage, format: OutputFormat): voi
     URL.revokeObjectURL(url);
 }
 
-export async function downloadAllAsZip(images: CompressedImage[], format: OutputFormat): Promise<void> {
+export async function downloadAllAsZip(images: CompressedImage[]): Promise<void> {
     // Simple approach: download each file individually if no zip library
     // For a better UX, you could add JSZip library
     for (const image of images) {
         if (image.compressedBlob && image.status === 'completed') {
-            downloadImage(image, format);
+            downloadImage(image);
             // Small delay between downloads
             await new Promise((resolve) => setTimeout(resolve, 300));
         }

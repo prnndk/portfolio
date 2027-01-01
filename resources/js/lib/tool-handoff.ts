@@ -7,7 +7,7 @@ export interface Stage {
     size: number;
 }
 
-export type ToolKind = 'pdf' | 'image';
+export type ToolKind = 'pdf' | 'image' | 'media';
 
 export const NEXT_TOOLS: { href: string; label: string; kinds: ToolKind[] }[] = [
     { href: '/tools/pdf-compress', label: 'Compress PDF', kinds: ['pdf'] },
@@ -28,6 +28,11 @@ export const NEXT_TOOLS: { href: string; label: string; kinds: ToolKind[] }[] = 
     { href: '/tools/compress-image-to-size', label: 'Fit image to KB', kinds: ['image'] },
     { href: '/tools/pas-foto', label: 'Pas foto', kinds: ['image'] },
     { href: '/tools/remove-photo-metadata', label: 'Remove metadata', kinds: ['image'] },
+    { href: '/tools/photo-editor', label: 'Edit photo', kinds: ['image'] },
+    { href: '/tools/image-enhancer', label: 'Enhance image', kinds: ['image'] },
+    { href: '/tools/photo-healing', label: 'Heal photo', kinds: ['image'] },
+    { href: '/tools/video-converter', label: 'Convert', kinds: ['media'] },
+    { href: '/tools/mp3-mp4-cutter', label: 'Cut', kinds: ['media'] },
     { href: '/tools/verify', label: 'Verify', kinds: ['pdf', 'image'] },
 ];
 

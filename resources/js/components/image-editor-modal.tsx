@@ -2,6 +2,7 @@
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cropOnSource } from '@/lib/photo-edit';
 import { cn } from '@/lib/utils';
 import { CompressedImage, CropData } from '@/types/image-compressor';
 import {
@@ -78,6 +79,12 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
         }
     }, [image]);
 
+    // size of the picture as it is shown, turned
+    const sideways = rotation % 180 !== 0;
+    const shownWidth = (sideways ? naturalSize.height : naturalSize.width) || 1;
+    const shownHeight = (sideways ? naturalSize.width : naturalSize.height) || 1;
+    const shape = shownWidth / shownHeight;
+
     // Initialize crop box when enabling crop mode
     const initializeCropBox = useCallback(() => {
         if (!imageRef.current) return;
@@ -105,12 +112,12 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
         setCropBox({ x, y, width, height });
     }, [selectedRatio]);
 
-    // When entering crop mode or changing ratio
+    // When entering crop mode, changing ratio or turning the picture
     useEffect(() => {
         if (isCropping && imageLoaded) {
             initializeCropBox();
         }
-    }, [isCropping, imageLoaded, initializeCropBox]);
+    }, [isCropping, imageLoaded, initializeCropBox, sideways]);
 
     // Update crop box when ratio changes
     useEffect(() => {
@@ -137,7 +144,6 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
                 setCropBox({ x, y, width: newWidth, height: newHeight });
             }
         }
-         
     }, [selectedRatio, isCropping]);
 
     const handleRotateCW = () => setRotation((r) => (r + 90) % 360);
@@ -146,7 +152,7 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
     const handleFlipV = () => setFlipVertical((f) => !f);
 
     const getTransformStyle = () => {
-        const transforms: string[] = [];
+        const transforms: string[] = ['translate(-50%, -50%)'];
         if (rotation !== 0) {
             transforms.push(`rotate(${rotation}deg)`);
         }
@@ -159,11 +165,12 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
         return transforms.join(' ');
     };
 
-    // Mouse handlers for crop
-    const handleMouseDown = (e: React.MouseEvent, type: 'move' | 'resize', handle?: string) => {
+    // Pointer handlers for crop: mouse, touch and pen
+    const handlePointerDown = (e: React.PointerEvent, type: 'move' | 'resize', handle?: string) => {
         if (!cropBox) return;
         e.preventDefault();
         e.stopPropagation();
+        containerRef.current?.setPointerCapture(e.pointerId);
 
         setIsDragging(true);
         setDragType(type);
@@ -175,8 +182,8 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
         });
     };
 
-    const handleMouseMove = useCallback(
-        (e: React.MouseEvent) => {
+    const handlePointerMove = useCallback(
+        (e: React.PointerEvent) => {
             if (!isDragging || !dragStart || !cropBox || !imageRef.current) return;
 
             const img = imageRef.current;
@@ -256,7 +263,7 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
         [isDragging, dragStart, cropBox, dragType, resizeHandle, selectedRatio],
     );
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
         setIsDragging(false);
         setDragType(null);
         setDragStart(null);
@@ -285,15 +292,18 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
             const img = imageRef.current;
             const rect = img.getBoundingClientRect();
 
-            // Convert display coordinates to actual image coordinates
-            const scaleX = naturalSize.width / rect.width;
-            const scaleY = naturalSize.height / rect.height;
+            const part = cropOnSource(
+                { x: cropBox.x / rect.width, y: cropBox.y / rect.height, w: cropBox.width / rect.width, h: cropBox.height / rect.height },
+                rotation / 90,
+                flipHorizontal,
+                flipVertical,
+            );
 
             cropData = {
-                x: Math.round(cropBox.x * scaleX),
-                y: Math.round(cropBox.y * scaleY),
-                width: Math.round(cropBox.width * scaleX),
-                height: Math.round(cropBox.height * scaleY),
+                x: Math.round(part.x * naturalSize.width),
+                y: Math.round(part.y * naturalSize.height),
+                width: Math.max(1, Math.round(part.w * naturalSize.width)),
+                height: Math.max(1, Math.round(part.h * naturalSize.height)),
             };
         }
 
@@ -402,17 +412,21 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
                 <div
                     ref={containerRef}
                     className="flex flex-1 items-center justify-center overflow-hidden bg-[repeating-conic-gradient(#80808020_0%_25%,transparent_0%_50%)] bg-[length:16px_16px] p-4"
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseLeave={handleMouseUp}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    onPointerCancel={handlePointerUp}
                 >
-                    <div className="relative inline-block">
+                    <div className="relative" style={{ aspectRatio: shape, width: `min(100%, 50vh * ${shape}, ${shownWidth}px)` }}>
                         <img
                             ref={imageRef}
                             src={image.preview}
                             alt={image.originalFile.name}
-                            className="max-h-[50vh] max-w-full object-contain"
-                            style={{ transform: getTransformStyle() }}
+                            className="absolute top-1/2 left-1/2 max-w-none"
+                            style={{
+                                transform: getTransformStyle(),
+                                width: sideways ? `${100 / shape}%` : '100%',
+                                height: sideways ? `${100 * shape}%` : '100%',
+                            }}
                             draggable={false}
                             onLoad={handleImageLoad}
                         />
@@ -466,14 +480,14 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
 
                                 {/* Crop Box */}
                                 <div
-                                    className="absolute cursor-move border-2 border-white"
+                                    className="absolute cursor-move touch-none border-2 border-white"
                                     style={{
                                         left: cropBox.x,
                                         top: cropBox.y,
                                         width: cropBox.width,
                                         height: cropBox.height,
                                     }}
-                                    onMouseDown={(e) => handleMouseDown(e, 'move')}
+                                    onPointerDown={(e) => handlePointerDown(e, 'move')}
                                 >
                                     {/* Grid lines */}
                                     <div className="pointer-events-none absolute inset-0">
@@ -486,26 +500,26 @@ export function ImageEditorModal({ image, isOpen, onClose, onSave }: ImageEditor
                                     {/* Resize Handles */}
                                     {/* Corners */}
                                     <div
-                                        className="absolute -top-2 -left-2 h-4 w-4 cursor-nw-resize rounded-sm border border-gray-300 bg-white"
-                                        onMouseDown={(e) => handleMouseDown(e, 'resize', 'nw')}
+                                        className="absolute -top-2 -left-2 h-4 w-4 cursor-nw-resize touch-none rounded-sm border border-gray-300 bg-white before:absolute before:-inset-3.5"
+                                        onPointerDown={(e) => handlePointerDown(e, 'resize', 'nw')}
                                     />
                                     <div
-                                        className="absolute -top-2 -right-2 h-4 w-4 cursor-ne-resize rounded-sm border border-gray-300 bg-white"
-                                        onMouseDown={(e) => handleMouseDown(e, 'resize', 'ne')}
+                                        className="absolute -top-2 -right-2 h-4 w-4 cursor-ne-resize touch-none rounded-sm border border-gray-300 bg-white before:absolute before:-inset-3.5"
+                                        onPointerDown={(e) => handlePointerDown(e, 'resize', 'ne')}
                                     />
                                     <div
-                                        className="absolute -bottom-2 -left-2 h-4 w-4 cursor-sw-resize rounded-sm border border-gray-300 bg-white"
-                                        onMouseDown={(e) => handleMouseDown(e, 'resize', 'sw')}
+                                        className="absolute -bottom-2 -left-2 h-4 w-4 cursor-sw-resize touch-none rounded-sm border border-gray-300 bg-white before:absolute before:-inset-3.5"
+                                        onPointerDown={(e) => handlePointerDown(e, 'resize', 'sw')}
                                     />
                                     <div
-                                        className="absolute -right-2 -bottom-2 h-4 w-4 cursor-se-resize rounded-sm border border-gray-300 bg-white"
-                                        onMouseDown={(e) => handleMouseDown(e, 'resize', 'se')}
+                                        className="absolute -right-2 -bottom-2 h-4 w-4 cursor-se-resize touch-none rounded-sm border border-gray-300 bg-white before:absolute before:-inset-3.5"
+                                        onPointerDown={(e) => handlePointerDown(e, 'resize', 'se')}
                                     />
 
                                     {/* Dimension indicator */}
                                     <div className="absolute -bottom-8 left-1/2 -translate-x-1/2 rounded bg-black/80 px-2 py-1 text-xs whitespace-nowrap text-white">
-                                        {Math.round(cropBox.width * (naturalSize.width / (imageRef.current?.getBoundingClientRect().width || 1)))} ×{' '}
-                                        {Math.round(cropBox.height * (naturalSize.height / (imageRef.current?.getBoundingClientRect().height || 1)))}
+                                        {Math.round(cropBox.width * (shownWidth / (imageRef.current?.getBoundingClientRect().width || 1)))} ×{' '}
+                                        {Math.round(cropBox.height * (shownHeight / (imageRef.current?.getBoundingClientRect().height || 1)))}
                                     </div>
                                 </div>
                             </>

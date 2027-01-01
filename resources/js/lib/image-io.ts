@@ -20,3 +20,23 @@ export async function decodeImage(file: File): Promise<ImageBitmap> {
 export function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
     return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('Could not export the picture.'))), type, quality));
 }
+
+/** Phones silently draw nothing on a canvas above 4096 x 4096 pixels. */
+export const maxPixels = () => (matchMedia('(pointer: coarse)').matches ? 4096 * 4096 : 36_000_000);
+
+/** Decodes a photo and, when it is larger than this device can edit, makes it smaller. */
+export async function decodeForEditing(file: File): Promise<{ photo: ImageBitmap; shrunk: boolean }> {
+    const photo = await decodeImage(file).catch(() => {
+        throw new Error('This picture could not be read.');
+    });
+    const k = Math.sqrt(maxPixels() / (photo.width * photo.height));
+    if (k >= 1) return { photo, shrunk: false };
+    const small = await createImageBitmap(photo, {
+        resizeWidth: Math.floor(photo.width * k),
+        resizeHeight: Math.floor(photo.height * k),
+        resizeQuality: 'high',
+    });
+    photo.close();
+
+    return { photo: small, shrunk: true };
+}

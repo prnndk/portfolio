@@ -82,6 +82,11 @@ Route::prefix('tools')->name('tools.')->group(function () {
     Route::get('/heic-to-jpg', [ToolsController::class, 'heicToJpg'])->name('heic-to-jpg');
     Route::get('/pas-foto', [ToolsController::class, 'pasFoto'])->name('pas-foto');
     Route::get('/remove-photo-metadata', [ToolsController::class, 'removeMetadata'])->name('remove-photo-metadata');
+    Route::get('/photo-editor', [ToolsController::class, 'photoEditor'])->name('photo-editor');
+    Route::get('/image-enhancer', [ToolsController::class, 'imageEnhancer'])->name('image-enhancer');
+    Route::get('/photo-healing', [ToolsController::class, 'photoHealing'])->name('photo-healing');
+    Route::get('/video-converter', [ToolsController::class, 'videoConverter'])->name('video-converter');
+    Route::get('/mp3-mp4-cutter', [ToolsController::class, 'mediaCutter'])->name('mp3-mp4-cutter');
     Route::get('/watermark',       [ToolsController::class, 'watermark'])->name('watermark');
     Route::get('/image-watermark', [ToolsController::class, 'imageWatermark'])->name('image-watermark');
     Route::get('/pdf-sign',        [ToolsController::class, 'pdfSign'])->name('pdf-sign');
